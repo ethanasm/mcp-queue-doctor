@@ -9,3 +9,6 @@ coverage/
 
 .DS_Store
 *.log
+
+# demo fixture generator has its own lockfile-less install
+examples/demo/node_modules/

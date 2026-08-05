@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ConfigError, loadConfig } from './config.js';
 import { createReadOnlyDb } from './db/pool.js';
 import { createLogger, serializeError } from './logger.js';
-import { PgBossAdapter } from './pgboss/schema-probe.js';
+import { PgBossAdapter } from './pgboss/adapter.js';
 import { buildServer } from './server.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 

@@ -2,12 +2,12 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { QueueDoctorConfig } from './config.js';
 import type { Logger } from './logger.js';
-import type { QueueAdapter } from './pgboss/types.js';
-import { registerServerInfoTool } from './tools/server-info.js';
+import type { PgBossAdapter } from './pgboss/adapter.js';
+import { registerTools } from './tools/index.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
 export interface BuildServerDeps {
-  readonly adapter: QueueAdapter;
+  readonly adapter: PgBossAdapter;
   readonly config: QueueDoctorConfig;
   readonly logger: Logger;
 }
@@ -24,11 +24,12 @@ export function buildServer(deps: BuildServerDeps): McpServer {
       instructions:
         'Diagnoses pg-boss job queues. Every tool is read-only: findings include the evidence they ' +
         'were drawn from and recommend recovery actions, but this server never mutates a queue. ' +
-        'Start with server_info if results look wrong or empty.',
+        'Start with `diagnose` to ask what is wrong; use the individual tools to drill into a ' +
+        'specific queue or job; call `server_info` if any result looks wrong or empty.',
     },
   );
 
-  registerServerInfoTool(server, deps);
+  registerTools(server, deps);
 
   return server;
 }

@@ -1,4 +1,9 @@
+import { isValidIdentifier, quoteIdentifier } from './db/identifier.js';
 import { isLogLevel, type LogLevel } from './logger.js';
+
+// Re-exported so configuration consumers have one import site for the
+// identifier rules that govern QUEUE_DOCTOR_SCHEMA.
+export { isValidIdentifier, quoteIdentifier };
 
 /**
  * Configuration is read once at startup and validated as a whole, so a
@@ -32,32 +37,7 @@ export const DEFAULT_STATEMENT_TIMEOUT_MS = 5_000;
 export const DEFAULT_MAX_ROWS = 500;
 export const DEFAULT_LOG_LEVEL: LogLevel = 'info';
 
-/**
- * Postgres identifiers are at most 63 bytes and, unquoted, match this shape.
- * The schema name is the one piece of configuration that reaches SQL as an
- * identifier rather than a bind parameter, so it is validated here and quoted
- * at the call site. Rejecting anything outside this grammar keeps a
- * hostile `QUEUE_DOCTOR_SCHEMA` from becoming an injection vector.
- */
-const IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const MAX_IDENTIFIER_BYTES = 63;
-
-export function isValidIdentifier(value: string): boolean {
-  return (
-    IDENTIFIER_RE.test(value) && Buffer.byteLength(value, 'utf8') <= MAX_IDENTIFIER_BYTES
-  );
-}
-
-/**
- * Quote an identifier for interpolation into SQL. Only ever call this with a
- * value that has passed {@link isValidIdentifier}.
- */
-export function quoteIdentifier(value: string): string {
-  if (!isValidIdentifier(value)) {
-    throw new Error(`Refusing to quote unsafe SQL identifier: ${JSON.stringify(value)}`);
-  }
-  return `"${value}"`;
-}
 
 function parseBoundedInt(
   raw: string | undefined,

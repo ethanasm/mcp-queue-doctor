@@ -45,6 +45,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
+    "cron-parser": "^5.7.0",
     "pg": "^8.22.0",
     "zod": "^4.4.3"
   },
