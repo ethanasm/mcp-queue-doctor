@@ -1,0 +1,38 @@
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+
+export default tseslint.config(
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**'] },
+  js.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      /**
+       * stdout is the JSON-RPC channel for the stdio transport. Anything
+       * written there that is not a protocol message corrupts the stream and
+       * disconnects the client, so diagnostics go through the stderr logger in
+       * src/logger.ts instead.
+       */
+      'no-console': 'error',
+      '@typescript-eslint/consistent-type-imports': 'error',
+      '@typescript-eslint/no-floating-promises': 'error',
+    },
+  },
+  {
+    // The entry point owns process lifecycle and is the one place allowed to
+    // write to a raw stream, because it must report config failures that
+    // happen before the logger exists.
+    files: ['src/index.ts'],
+    rules: { 'no-console': 'off' },
+  },
+  {
+    files: ['eslint.config.js', 'vitest.config.ts'],
+    ...tseslint.configs.disableTypeChecked,
+  },
+);
