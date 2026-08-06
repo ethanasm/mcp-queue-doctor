@@ -581,20 +581,42 @@ export const deadQueueRule: Rule = (snapshot, thresholds) => {
     const ageSeconds = Math.round((nowMs - Date.parse(createdAt)) / 1000);
     if (!Number.isFinite(ageSeconds) || ageSeconds < thresholds.idleQueueSeconds) continue;
 
+    // An empty job table is not evidence the queue never ran — finished rows
+    // are deleted once they pass the queue's retention. So the strongest claim
+    // the data supports is "nothing in at least the retention window", and
+    // saying that is more useful than the vaguer "holds no jobs": it is a
+    // bounded statement an operator can check against when they last expected
+    // work. Retention is only known when the backend exposes queue config, so
+    // fall back to the unbounded wording rather than inventing a number.
+    const retentionSeconds = queue.config?.retentionSeconds ?? null;
+    const quietFor =
+      retentionSeconds !== null && retentionSeconds > 0
+        ? Math.min(ageSeconds, retentionSeconds)
+        : null;
+    const quietClause =
+      quietFor === null
+        ? 'holds no jobs'
+        : `has had no jobs for at least ${formatDuration(quietFor)}`;
+
     findings.push({
       rule: 'dead-queue',
       severity: 'info',
-      title: `${queue.queue} has been registered for ${formatDuration(ageSeconds)} and holds no jobs`,
+      title: `${queue.queue} has been registered for ${formatDuration(ageSeconds)} and ${quietClause}`,
       queue: queue.queue,
       explanation:
         `${queue.queue} was registered ${formatDuration(ageSeconds)} ago and currently holds no rows in ` +
         'any state. It has no schedule, so nothing enqueues it automatically. That is expected for a ' +
         'queue driven on demand and idle right now — but it also looks exactly like a producer that ' +
-        'stopped, or a handler whose registration was dropped in a refactor.',
+        'stopped, or a handler whose registration was dropped in a refactor.' +
+        (quietFor === null
+          ? ''
+          : ` Finished rows are deleted after ${formatDuration(retentionSeconds ?? 0)}, so an empty table only ` +
+            'proves the queue has been idle that long — not that it has never run.'),
       evidence: {
         registeredAt: createdAt,
         ageSeconds,
         totalRows: 0,
+        ...(retentionSeconds === null ? {} : { retentionSeconds, idleAtLeastSeconds: quietFor }),
       },
       recovery: [
         {

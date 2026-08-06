@@ -1,4 +1,6 @@
 import { isValidIdentifier, quoteIdentifier } from './db/identifier.js';
+import { parseThresholds } from './diagnose/thresholds.js';
+import type { RuleThresholds } from './diagnose/types.js';
 import { isLogLevel, type LogLevel } from './logger.js';
 import type { AxiomConfig } from './logs/axiom.js';
 
@@ -38,6 +40,10 @@ export interface QueueDoctorConfig {
   /** Hard cap on rows returned to the caller from any single query. */
   readonly maxRows: number;
   readonly logLevel: LogLevel;
+  /** Rule thresholds, defaults merged with any operator overrides. */
+  readonly thresholds: RuleThresholds;
+  /** Threshold keys the operator actually set — reported by `server_info`. */
+  readonly overriddenThresholds: readonly (keyof RuleThresholds)[];
   /**
    * Optional log-correlation backend. Null is the normal case: correlation
    * enriches findings but the server is fully useful without it.
@@ -151,6 +157,11 @@ export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
     }
   }
 
+  const { thresholds, overridden: overriddenThresholds } = parseThresholds(
+    env['QUEUE_DOCTOR_THRESHOLDS'],
+    problems,
+  );
+
   const axiom = parseAxiom(env, problems);
 
   if (problems.length > 0) throw new ConfigError(problems);
@@ -163,6 +174,8 @@ export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
     statementTimeoutMs,
     maxRows,
     logLevel,
+    thresholds,
+    overriddenThresholds,
     axiom,
   };
 }

@@ -3,7 +3,6 @@ import { z } from 'zod';
 
 import type { QueueDoctorConfig } from '../config.js';
 import { collectSnapshot, diagnose } from '../diagnose/engine.js';
-import { DEFAULT_THRESHOLDS } from '../diagnose/types.js';
 import { serializeError, type Logger } from '../logger.js';
 import type { LogProvider } from '../logs/types.js';
 import { UnsupportedSchemaError } from '../pgboss/adapter.js';
@@ -124,6 +123,21 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         schema: config.schema,
         statementTimeoutMs: config.statementTimeoutMs,
         maxRows: config.maxRows,
+        // Reported so an operator can confirm an override actually took
+        // effect. A threshold you believe you changed but did not is worse
+        // than one you never touched — the rule keeps firing and the setting
+        // looks like it should have stopped it.
+        thresholds: {
+          effective: config.thresholds,
+          overridden: config.overriddenThresholds,
+          ...(config.overriddenThresholds.length === 0
+            ? {
+                hint:
+                  'Defaults are tuned to one production queue. Override any of them with JSON in ' +
+                  'QUEUE_DOCTOR_THRESHOLDS, e.g. {"stormMinFailures":50,"idleQueueSeconds":2592000}.',
+              }
+            : {}),
+        },
         logCorrelation: logProvider.configured
           ? { provider: logProvider.name, enabled: true }
           : {
@@ -427,7 +441,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
           scheduleGraceSeconds: graceMinutes * 60,
           logProvider,
         });
-        const result = diagnose(snapshot, DEFAULT_THRESHOLDS);
+        const result = diagnose(snapshot, config.thresholds);
         const findings = includeInfo
           ? result.findings
           : result.findings.filter((finding) => finding.severity !== 'info');

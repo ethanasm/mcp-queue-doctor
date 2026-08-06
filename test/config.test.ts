@@ -93,6 +93,50 @@ describe('loadConfig', () => {
   });
 });
 
+describe('threshold overrides', () => {
+  it('defaults with nothing set, and reports nothing as overridden', () => {
+    const config = loadConfig({ DATABASE_URL: DB_URL });
+    expect(config.thresholds.stormMinFailures).toBe(20);
+    expect(config.overriddenThresholds).toEqual([]);
+  });
+
+  it('applies a partial override and records which keys the operator set', () => {
+    const config = loadConfig({
+      DATABASE_URL: DB_URL,
+      QUEUE_DOCTOR_THRESHOLDS: '{"stormMinFailures":75,"idleQueueSeconds":2592000}',
+    });
+
+    expect(config.thresholds.stormMinFailures).toBe(75);
+    expect(config.thresholds.idleQueueSeconds).toBe(2592000);
+    expect(config.thresholds.stormPeakPerMinute).toBe(5);
+    expect([...config.overriddenThresholds].sort()).toEqual([
+      'idleQueueSeconds',
+      'stormMinFailures',
+    ]);
+  });
+
+  it('fails startup on a bad override rather than silently using the default', () => {
+    expect(() =>
+      loadConfig({ DATABASE_URL: DB_URL, QUEUE_DOCTOR_THRESHOLDS: '{"typo":1}' }),
+    ).toThrow(ConfigError);
+  });
+
+  it('reports threshold problems alongside every other config problem', () => {
+    try {
+      loadConfig({
+        QUEUE_DOCTOR_SCHEMA: 'bad schema',
+        QUEUE_DOCTOR_THRESHOLDS: '{"typo":1}',
+      });
+      expect.unreachable('expected a ConfigError');
+    } catch (err) {
+      const problems = (err as ConfigError).problems;
+      // database url + schema + threshold, all at once
+      expect(problems.length).toBeGreaterThanOrEqual(3);
+      expect(problems.join('\n')).toMatch(/typo/);
+    }
+  });
+});
+
 describe('HTTP SQL transport configuration', () => {
   const HTTP_URL = 'https://app.example/api/admin/sql';
 

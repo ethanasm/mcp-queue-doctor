@@ -5,6 +5,7 @@ import { PgBossAdapter } from '../../src/pgboss/adapter.js';
 import { DIALECTS } from '../../src/pgboss/dialect.js';
 import { createReadOnlyDb } from '../../src/db/pool.js';
 import type { ReadOnlyDb } from '../../src/db/readonly.js';
+import { DEFAULT_THRESHOLDS } from '../../src/diagnose/types.js';
 import { collectSnapshot, diagnose } from '../../src/diagnose/engine.js';
 
 /**
@@ -113,6 +114,8 @@ describeIfConfigured('pg-boss versions (integration)', () => {
       logLevel: 'silent',
       axiom: null,
       httpSql: null,
+      thresholds: DEFAULT_THRESHOLDS,
+      overriddenThresholds: [],
       backend: 'pgboss' as const,
     });
     connections.push(db);
@@ -242,6 +245,8 @@ describeIfConfigured('pg-boss versions (integration)', () => {
         logLevel: 'silent',
       axiom: null,
       httpSql: null,
+      thresholds: DEFAULT_THRESHOLDS,
+      overriddenThresholds: [],
       backend: 'pgboss' as const,
       });
       connections.push(db);
@@ -262,6 +267,8 @@ describeIfConfigured('pg-boss versions (integration)', () => {
         logLevel: 'silent',
       axiom: null,
       httpSql: null,
+      thresholds: DEFAULT_THRESHOLDS,
+      overriddenThresholds: [],
       backend: 'pgboss' as const,
       });
       connections.push(db);

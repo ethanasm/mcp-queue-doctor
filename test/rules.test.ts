@@ -400,6 +400,82 @@ describe('dead-queue', () => {
     expect(finding?.queue).toBe('app/legacy-export');
   });
 
+  it('bounds the claim by the retention window rather than saying "no jobs"', () => {
+    // An empty job table cannot prove a queue never ran — finished rows are
+    // deleted once they pass retention. The honest, checkable statement is
+    // "nothing for at least the retention window".
+    const idle = snapshot({
+      queues: [
+        queueSummary({
+          queue: 'app/legacy-export',
+          totalRows: 0,
+          completedInWindow: 0,
+          config: queueConfig({
+            queue: 'app/legacy-export',
+            createdAt: isoAgo(45 * 24 * 3600),
+            retentionSeconds: 14 * 24 * 3600,
+          }),
+        }),
+      ],
+    });
+
+    const [finding] = deadQueueRule(idle, T);
+
+    expect(finding?.title).toMatch(/no jobs for at least 14d/);
+    expect(finding?.evidence).toMatchObject({
+      retentionSeconds: 14 * 24 * 3600,
+      idleAtLeastSeconds: 14 * 24 * 3600,
+    });
+  });
+
+  it('never claims a longer quiet period than the queue has existed', () => {
+    // Retention longer than the queue's own age would otherwise produce
+    // "no jobs for at least 30d" about a queue registered 10 days ago.
+    const young = snapshot({
+      queues: [
+        queueSummary({
+          queue: 'app/recent',
+          totalRows: 0,
+          completedInWindow: 0,
+          config: queueConfig({
+            queue: 'app/recent',
+            createdAt: isoAgo(10 * 24 * 3600),
+            retentionSeconds: 30 * 24 * 3600,
+          }),
+        }),
+      ],
+    });
+
+    const [finding] = deadQueueRule(young, T);
+
+    expect(finding?.title).toMatch(/no jobs for at least 10d/);
+    expect(finding?.evidence).toMatchObject({ idleAtLeastSeconds: 10 * 24 * 3600 });
+  });
+
+  it('falls back to the unbounded wording when retention is unknown', () => {
+    // graphile-worker exposes no per-queue retention; inventing a number
+    // would be worse than the vaguer sentence.
+    const noRetention = snapshot({
+      queues: [
+        queueSummary({
+          queue: 'app/unknown-retention',
+          totalRows: 0,
+          completedInWindow: 0,
+          config: queueConfig({
+            queue: 'app/unknown-retention',
+            createdAt: isoAgo(45 * 24 * 3600),
+            retentionSeconds: null,
+          }),
+        }),
+      ],
+    });
+
+    const [finding] = deadQueueRule(noRetention, T);
+
+    expect(finding?.title).toMatch(/holds no jobs/);
+    expect(finding?.evidence).not.toHaveProperty('retentionSeconds');
+  });
+
   it('stays quiet for a freshly registered queue', () => {
     const fresh = snapshot({
       queues: [

@@ -325,8 +325,42 @@ get there.
 | `QUEUE_DOCTOR_STATEMENT_TIMEOUT_MS` | `5000` | Per-query timeout (100–120000) |
 | `QUEUE_DOCTOR_MAX_ROWS` | `500` | Row cap per query (1–10000) |
 | `QUEUE_DOCTOR_LOG_LEVEL` | `info` | `debug`/`info`/`warn`/`error`/`silent` (stderr) |
+| `QUEUE_DOCTOR_THRESHOLDS` | — | JSON object overriding rule thresholds (see below) |
 
 See [`.env.example`](.env.example). Requires Node.js ≥ 20.11.
+
+## Tuning the rules
+
+The thresholds are tuned to the queue these rules were extracted from. That is
+a defensible starting point and a poor universal answer: a queue that
+legitimately fails fifty times an hour against a flaky upstream does not have a
+retry storm, and being told it does every time teaches you to stop reading.
+
+Override any of them with a JSON object — only the keys you set change:
+
+```bash
+QUEUE_DOCTOR_THRESHOLDS='{"stormMinFailures":50,"idleQueueSeconds":2592000}'
+```
+
+| Key | Default | Governs |
+|:---|---:|:---|
+| `stormMinFailures` | `20` | Failures before a burst counts as a storm |
+| `stormDominantShare` | `0.5` | Share one error must hold to be called dominant |
+| `stormPeakPerMinute` | `5` | Failures in a minute that mark a burst, not a trickle |
+| `stormCriticalFailures` | `100` | Above this a storm is critical, not a warning |
+| `expiryProximity` | `0.95` | Fraction of expiry that looks killed rather than failed |
+| `expiryMinJobs` | `3` | Jobs at expiry before it is a pattern |
+| `heartbeatMissedMultiplier` | `3` | Missed heartbeats before a worker counts as gone |
+| `missedScheduleCriticalSeconds` | `86400` | Lateness beyond which a miss is critical |
+| `retentionMismatchMin` | `5` | Extra stale failed rows before flagging retention |
+| `duplicateTickMin` | `2` | Ticks with duplicate firings before suspecting double registration |
+| `idleQueueSeconds` | `604800` | Age at which an empty queue is worth mentioning |
+| `correlatedLogSample` | `5` | Log lines attached to a finding as evidence |
+
+An unknown key is a **startup error**, not a warning — a typo that silently
+leaves the default in place is the failure this prevents. `server_info` reports
+the effective values and which ones you set, so you can confirm an override
+took.
 
 ## What this is not
 

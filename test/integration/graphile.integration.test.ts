@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createReadOnlyDb } from '../../src/db/pool.js';
 import type { ReadOnlyDb } from '../../src/db/readonly.js';
+import { DEFAULT_THRESHOLDS } from '../../src/diagnose/types.js';
 import { collectSnapshot, diagnose } from '../../src/diagnose/engine.js';
 import { GraphileWorkerAdapter } from '../../src/graphile/adapter.js';
 
@@ -79,6 +80,8 @@ describeIfConfigured('graphile-worker (integration)', () => {
       logLevel: 'silent',
       axiom: null,
       httpSql: null,
+      thresholds: DEFAULT_THRESHOLDS,
+      overriddenThresholds: [],
     });
     connections.push(db);
     return new GraphileWorkerAdapter(db, schema);
