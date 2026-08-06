@@ -1,7 +1,7 @@
 {
   "name": "mcp-queue-doctor",
-  "version": "0.0.1",
-  "description": "MCP server that diagnoses pg-boss job queues — evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
+  "version": "0.1.0",
+  "description": "MCP server that diagnoses pg-boss job queues \u2014 evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
   "license": "MIT",
   "author": "Ethan Smith",
   "repository": {
@@ -36,13 +36,16 @@
     "node": ">=20.11"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest",
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "version": "node scripts/sync-version.mjs && git add src/version.ts",
+    "prepublishOnly": "npm run verify",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",

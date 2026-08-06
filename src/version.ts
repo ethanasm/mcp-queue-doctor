@@ -3,7 +3,8 @@
  * read from package.json at runtime so the published bundle has no reliance on
  * its own manifest being present or resolvable.
  *
- * Keep in step with the `version` field in package.json.
+ * Kept in step with package.json automatically: `npm version` runs
+ * scripts/sync-version.mjs, and a unit test fails if the two ever diverge.
  */
 export const SERVER_NAME = 'mcp-queue-doctor';
-export const SERVER_VERSION = '0.0.1';
+export const SERVER_VERSION = '0.1.0';

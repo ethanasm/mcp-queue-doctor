@@ -36,9 +36,9 @@ export default tseslint.config(
     ...tseslint.configs.disableTypeChecked,
   },
   {
-    // The demo fixture generator is plain ESM outside the TypeScript project,
-    // and it is a CLI: printing to stdout is its whole job.
-    files: ['examples/**/*.mjs'],
+    // Build/demo scripts are plain ESM outside the TypeScript project, and
+    // they are CLIs: printing to the console is the point.
+    files: ['examples/**/*.mjs', 'scripts/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
       ...tseslint.configs.disableTypeChecked.languageOptions,
