@@ -1,7 +1,7 @@
 {
   "name": "mcp-queue-doctor",
   "version": "0.0.1",
-  "description": "MCP server that diagnoses pg-boss job queues \u2014 evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
+  "description": "MCP server that diagnoses pg-boss job queues — evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
   "license": "MIT",
   "author": "Ethan Smith",
   "repository": {
@@ -55,6 +55,7 @@
     "@types/node": "^26.1.2",
     "@types/pg": "^8.20.4",
     "eslint": "^10.8.0",
+    "graphile-worker": "^0.17.3",
     "pgboss10": "npm:pg-boss@^10.4.2",
     "pgboss11": "npm:pg-boss@^11.1.2",
     "pgboss12": "npm:pg-boss@^12.27.0",

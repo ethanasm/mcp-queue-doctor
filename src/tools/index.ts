@@ -7,12 +7,12 @@ import { DEFAULT_THRESHOLDS } from '../diagnose/types.js';
 import { serializeError, type Logger } from '../logger.js';
 import type { LogProvider } from '../logs/types.js';
 import { UnsupportedSchemaError } from '../pgboss/adapter.js';
-import type { PgBossAdapter } from '../pgboss/adapter.js';
+import type { QueueAdapter } from '../queue/types.js';
 import { evaluateSchedules } from '../pgboss/schedule.js';
 import { SERVER_NAME, SERVER_VERSION } from '../version.js';
 
 export interface ToolDeps {
-  readonly adapter: PgBossAdapter;
+  readonly adapter: QueueAdapter;
   readonly config: QueueDoctorConfig;
   readonly logger: Logger;
   readonly logProvider: LogProvider;

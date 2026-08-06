@@ -16,10 +16,38 @@ export interface DialectReport {
    * checked against, rather than merely shape-compatible.
    */
   readonly versionVerified: boolean;
-  readonly verifiedAgainst: readonly { schemaVersion: number; pgBoss: string }[];
+  readonly verifiedAgainst: readonly { schemaVersion: number; release: string }[];
+}
+
+/**
+ * What a backend can actually answer.
+ *
+ * Backends do not merely name their columns differently — they model work
+ * differently. graphile-worker deletes a job on success, so "how many
+ * completed in the last day" has no answer there at any price; pg-boss keeps
+ * it under retention, so it does. Rules consult these flags and stay silent
+ * where the data cannot exist, rather than reporting a zero that reads like a
+ * measurement.
+ */
+export interface QueueCapabilities {
+  /** Finished jobs are retained, so windowed completion/failure counts mean something. */
+  readonly retainsFinishedJobs: boolean;
+  /** Per-job expiry is recorded, so jobs killed at the limit can be identified. */
+  readonly jobExpiry: boolean;
+  /** Worker heartbeats are recorded, so an abandoned job is distinguishable from a slow one. */
+  readonly heartbeats: boolean;
+  /** Cron schedules are introspectable. */
+  readonly schedules: boolean;
+  /** Per-queue configuration (expiry, retention, retry limit) is readable. */
+  readonly queueConfig: boolean;
+  /** Individual firings persist as rows, so duplicate cron registration is detectable. */
+  readonly firingHistory: boolean;
 }
 
 export interface SchemaProbe {
+  /** Queue system this probe describes, e.g. `pg-boss` or `graphile-worker`. */
+  readonly backend: string;
+  readonly capabilities: QueueCapabilities;
   readonly schema: string;
   readonly tables: readonly string[];
   /** Integer from the pg-boss `version` table. Reported, never branched on. */
@@ -178,7 +206,44 @@ export interface QueueActivity {
   readonly totalRows: number;
 }
 
+export interface QueueOverviewOptions {
+  readonly windowSeconds: number;
+  readonly stuckAfterSeconds: number;
+}
+
+export interface FailedJobsOptions {
+  readonly windowSeconds: number;
+  readonly queue?: string | undefined;
+  readonly limit: number;
+}
+
+export interface StuckJobsOptions {
+  readonly olderThanSeconds: number;
+  readonly limit: number;
+}
+
+/**
+ * The contract the diagnosis engine reads through.
+ *
+ * Two implementations exist (pg-boss and graphile-worker) and they share no
+ * SQL — which is the point. A method whose data the backend cannot provide
+ * returns empty, and the matching capability flag says why.
+ */
 export interface QueueAdapter {
   readonly name: string;
   probeSchema(): Promise<SchemaProbe>;
+  now(): Promise<Date>;
+  queueConfigs(): Promise<QueueConfig[]>;
+  queueOverview(options: QueueOverviewOptions): Promise<QueueSummary[]>;
+  failedJobs(options: FailedJobsOptions): Promise<FailedJob[]>;
+  failureBreakdown(windowSeconds: number, topN?: number): Promise<FailureBreakdown[]>;
+  stuckJobs(options: StuckJobsOptions): Promise<StuckJob[]>;
+  jobDetail(jobId: string): Promise<JobDetail | null>;
+  schedules(): Promise<ScheduleRow[]>;
+  lastFiredAt(queues: readonly string[]): Promise<Map<string, string>>;
+  duplicateFirings(
+    queues: readonly string[],
+    windowSeconds: number,
+    limit?: number,
+  ): Promise<DuplicateFiring[]>;
 }

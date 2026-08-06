@@ -191,6 +191,9 @@ export const retryStormRule: Rule = (snapshot, thresholds) => {
  * stalest-first so truncated runs still cycled the corpus.
  */
 export const expiryOverrunRule: Rule = (snapshot, thresholds) => {
+  // Without a recorded expiry there is no limit for durations to cluster at.
+  if (!snapshot.probe.capabilities.jobExpiry) return [];
+
   const findings: Finding[] = [];
   const configByQueue = new Map(
     snapshot.queues.filter((q) => !q.internal).map((q) => [q.queue, q.config]),
@@ -449,6 +452,10 @@ export const missedScheduleRule: Rule = (snapshot, thresholds) => {
  * are read correctly.
  */
 export const retentionWindowRule: Rule = (snapshot, thresholds) => {
+  // A backend that deletes finished jobs has no retained history to be
+  // misread, so there is nothing here to warn about.
+  if (!snapshot.probe.capabilities.retainsFinishedJobs) return [];
+
   const findings: Finding[] = [];
 
   for (const queue of operatorQueues(snapshot)) {
@@ -499,6 +506,9 @@ export const retentionWindowRule: Rule = (snapshot, thresholds) => {
  * as two jobs bearing the same creation instant.
  */
 export const duplicateRegistrationRule: Rule = (snapshot, thresholds) => {
+  // Detecting a doubled tick needs the individual firings to persist as rows.
+  if (!snapshot.probe.capabilities.firingHistory) return [];
+
   const byQueue = new Map<string, typeof snapshot.duplicateFirings>();
   for (const firing of snapshot.duplicateFirings) {
     byQueue.set(firing.queue, [...(byQueue.get(firing.queue) ?? []), firing]);
@@ -555,6 +565,9 @@ export const duplicateRegistrationRule: Rule = (snapshot, thresholds) => {
  * queue that has been registered a long time and has nothing whatsoever.
  */
 export const deadQueueRule: Rule = (snapshot, thresholds) => {
+  // "Registered but empty" needs a registry of queues to compare against.
+  if (!snapshot.probe.capabilities.queueConfig) return [];
+
   const scheduled = new Set(snapshot.schedules.map((schedule) => schedule.queue));
   const nowMs = Date.parse(snapshot.now);
   const findings: Finding[] = [];

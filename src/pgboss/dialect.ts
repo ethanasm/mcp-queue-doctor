@@ -144,7 +144,7 @@ export interface DialectSpec {
    * a verified match from a shape-based guess in the probe output — never to
    * select the dialect.
    */
-  readonly verifiedAgainst: readonly { readonly schemaVersion: number; readonly pgBoss: string }[];
+  readonly verifiedAgainst: readonly { readonly schemaVersion: number; readonly release: string }[];
 }
 
 /**
@@ -209,8 +209,8 @@ export const PGBOSS_MODERN: DialectSpec = {
   },
   internalQueuePrefix: '__pgboss__',
   verifiedAgainst: [
-    { schemaVersion: 26, pgBoss: '11.1.2' },
-    { schemaVersion: 37, pgBoss: '12.27.0' },
+    { schemaVersion: 26, release: '11.1.2' },
+    { schemaVersion: 37, release: '12.27.0' },
   ],
 };
 
@@ -260,7 +260,7 @@ export const PGBOSS_V10: DialectSpec = {
   },
   identifyingJobColumns: ['name', 'state', 'createdOn', 'completedOn', 'startedOn'],
   internalQueuePrefix: '__pgboss__',
-  verifiedAgainst: [{ schemaVersion: 24, pgBoss: '10.4.2' }],
+  verifiedAgainst: [{ schemaVersion: 24, release: '10.4.2' }],
 };
 
 /**

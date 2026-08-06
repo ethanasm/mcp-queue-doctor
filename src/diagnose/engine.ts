@@ -1,5 +1,5 @@
 import { correlate, NullLogProvider, EMPTY_CORRELATION, type LogProvider } from '../logs/types.js';
-import type { PgBossAdapter } from '../pgboss/adapter.js';
+import type { QueueAdapter } from '../queue/types.js';
 import { evaluateSchedules, DEFAULT_GRACE_SECONDS } from '../pgboss/schedule.js';
 import { ALL_RULES } from './rules.js';
 import {
@@ -42,7 +42,7 @@ export const DEFAULT_COLLECT_OPTIONS: CollectOptions = {
  * the incident reconstructions in the test suite meaningful.
  */
 export async function collectSnapshot(
-  adapter: PgBossAdapter,
+  adapter: QueueAdapter,
   options: CollectOptions = DEFAULT_COLLECT_OPTIONS,
 ): Promise<Snapshot> {
   const probe = await adapter.probeSchema();

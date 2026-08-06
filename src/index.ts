@@ -5,7 +5,7 @@ import { ConfigError, loadConfig } from './config.js';
 import { createReadOnlyDb } from './db/pool.js';
 import { createLogger, serializeError } from './logger.js';
 import { createLogProvider } from './logs/index.js';
-import { PgBossAdapter } from './pgboss/adapter.js';
+import { createAdapter } from './queue/factory.js';
 import { buildServer } from './server.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
@@ -27,7 +27,7 @@ async function main(): Promise<void> {
 
   const logger = createLogger(config.logLevel, { service: SERVER_NAME });
   const db = createReadOnlyDb(config);
-  const adapter = new PgBossAdapter(db, config.schema);
+  const adapter = createAdapter(db, config);
   const logProvider = createLogProvider(config, logger);
   const server = buildServer({ adapter, config, logger, logProvider });
 
@@ -65,6 +65,8 @@ async function main(): Promise<void> {
     event: 'server.ready',
     version: SERVER_VERSION,
     schema: config.schema,
+    backend: config.backend,
+    adapter: adapter.name,
     logProvider: logProvider.name,
   });
 }

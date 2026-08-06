@@ -15,7 +15,10 @@ import type {
   ScheduleRow,
   SchemaProbe,
   StuckJob,
-} from './types.js';
+  QueueOverviewOptions,
+  FailedJobsOptions,
+  StuckJobsOptions,
+} from '../queue/types.js';
 
 export class UnsupportedSchemaError extends Error {
   readonly probe: SchemaProbe;
@@ -29,22 +32,6 @@ export class UnsupportedSchemaError extends Error {
 
 /** Seconds → an interval expression, built from a bound parameter. */
 const SECONDS = (placeholder: string): string => `(${placeholder}::int * interval '1 second')`;
-
-export interface QueueOverviewOptions {
-  readonly windowSeconds: number;
-  readonly stuckAfterSeconds: number;
-}
-
-export interface FailedJobsOptions {
-  readonly windowSeconds: number;
-  readonly queue?: string | undefined;
-  readonly limit: number;
-}
-
-export interface StuckJobsOptions {
-  readonly olderThanSeconds: number;
-  readonly limit: number;
-}
 
 /**
  * Read-only pg-boss adapter.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { evaluateSchedules, queuesWithMultipleSchedules } from '../src/pgboss/schedule.js';
-import type { ScheduleRow } from '../src/pgboss/types.js';
+import type { ScheduleRow } from '../src/queue/types.js';
 
 const NOW = new Date('2026-08-05T12:00:00.000Z');
 

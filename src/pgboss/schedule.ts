@@ -1,6 +1,6 @@
 import { CronExpressionParser } from 'cron-parser';
 
-import type { ScheduleRow, ScheduleStatus } from './types.js';
+import type { ScheduleRow, ScheduleStatus } from '../queue/types.js';
 
 /**
  * Grace period before a cron queue counts as having missed its slot.

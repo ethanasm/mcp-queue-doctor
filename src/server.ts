@@ -3,12 +3,12 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { QueueDoctorConfig } from './config.js';
 import type { Logger } from './logger.js';
 import type { LogProvider } from './logs/types.js';
-import type { PgBossAdapter } from './pgboss/adapter.js';
+import type { QueueAdapter } from './queue/types.js';
 import { registerTools } from './tools/index.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
 export interface BuildServerDeps {
-  readonly adapter: PgBossAdapter;
+  readonly adapter: QueueAdapter;
   readonly config: QueueDoctorConfig;
   readonly logger: Logger;
   readonly logProvider: LogProvider;

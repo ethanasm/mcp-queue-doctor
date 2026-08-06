@@ -12,6 +12,7 @@ import {
 } from '../src/diagnose/rules.js';
 import { DEFAULT_THRESHOLDS } from '../src/diagnose/types.js';
 import {
+  FULL_CAPABILITIES,
   evenBuckets,
   failedJob,
   failureBreakdown,
@@ -19,6 +20,7 @@ import {
   queueConfig,
   queueSummary,
   scheduleStatus,
+  schemaProbe,
   snapshot,
   stuckJob,
 } from './fixtures.js';
@@ -427,6 +429,101 @@ describe('dead-queue', () => {
     });
 
     expect(deadQueueRule(scheduled, T)).toHaveLength(0);
+  });
+});
+
+describe('capability gating', () => {
+  /**
+   * A backend that cannot answer a question must stay silent rather than
+   * report a zero — a zero reads like a measurement.
+   */
+  const withoutCapabilities = (over: Record<string, boolean>) =>
+    schemaProbe({
+      capabilities: { ...FULL_CAPABILITIES, ...over },
+    });
+
+  it('skips expiry-overrun when the backend records no expiry', () => {
+    const base = snapshot({
+      probe: withoutCapabilities({ jobExpiry: false }),
+      queues: [
+        queueSummary({
+          queue: 'app/sync',
+          config: queueConfig({ queue: 'app/sync', expireSeconds: 1800 }),
+        }),
+      ],
+      recentFailedJobs: Array.from({ length: 6 }, (_, i) =>
+        failedJob({ id: `j${i}`, queue: 'app/sync', durationSeconds: 1795 }),
+      ),
+    });
+
+    expect(expiryOverrunRule(base, T)).toHaveLength(0);
+  });
+
+  it('skips retention-window when finished jobs are deleted', () => {
+    const base = snapshot({
+      probe: withoutCapabilities({ retainsFinishedJobs: false }),
+      queues: [queueSummary({ failedAllTime: 40, failedInWindow: 0 })],
+    });
+
+    expect(retentionWindowRule(base, T)).toHaveLength(0);
+  });
+
+  it('skips duplicate-registration without firing history', () => {
+    const base = snapshot({
+      probe: withoutCapabilities({ firingHistory: false }),
+      duplicateFirings: [
+        { queue: 'app/cron', firedAt: isoAgo(3600), count: 2 },
+        { queue: 'app/cron', firedAt: isoAgo(7200), count: 2 },
+      ],
+    });
+
+    expect(duplicateRegistrationRule(base, T)).toHaveLength(0);
+  });
+
+  it('skips dead-queue without a queue registry', () => {
+    const base = snapshot({
+      probe: withoutCapabilities({ queueConfig: false }),
+      queues: [
+        queueSummary({
+          queue: 'app/idle',
+          totalRows: 0,
+          completedInWindow: 0,
+          config: queueConfig({ queue: 'app/idle', createdAt: isoAgo(45 * 24 * 3600) }),
+        }),
+      ],
+    });
+
+    expect(deadQueueRule(base, T)).toHaveLength(0);
+  });
+
+  it('still runs the rules that do not depend on a missing capability', () => {
+    const base = snapshot({
+      probe: withoutCapabilities({
+        retainsFinishedJobs: false,
+        jobExpiry: false,
+        heartbeats: false,
+        schedules: false,
+        queueConfig: false,
+        firingHistory: false,
+      }),
+      queues: [queueSummary({ queue: 'app/storm' })],
+      failures: [
+        failureBreakdown({
+          queue: 'app/storm',
+          total: 140,
+          topErrors: [{ message: 'HTTP 429', count: 140 }],
+          buckets: evenBuckets(140, 50),
+          firstAt: isoAgo(7200),
+          lastAt: isoAgo(7040),
+        }),
+      ],
+      stuck: [stuckJob({ queue: 'app/storm', activeSeconds: 5 * 3600, expireSeconds: null })],
+    });
+
+    const rules = new Set(diagnose(base).findings.map((finding) => finding.rule));
+
+    expect(rules.has('retry-storm')).toBe(true);
+    expect(rules.has('stuck-jobs')).toBe(true);
   });
 });
 

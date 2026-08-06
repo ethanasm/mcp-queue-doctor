@@ -8,7 +8,7 @@ import type {
   ScheduleStatus,
   SchemaProbe,
   StuckJob,
-} from '../src/pgboss/types.js';
+} from '../src/queue/types.js';
 
 export const NOW = '2026-08-05T12:00:00.000Z';
 
@@ -109,8 +109,19 @@ export function scheduleStatus(overrides: Partial<ScheduleStatus> = {}): Schedul
   };
 }
 
+export const FULL_CAPABILITIES = {
+  retainsFinishedJobs: true,
+  jobExpiry: true,
+  heartbeats: true,
+  schedules: true,
+  queueConfig: true,
+  firingHistory: true,
+} as const;
+
 export function schemaProbe(overrides: Partial<SchemaProbe> = {}): SchemaProbe {
   return {
+    backend: 'pg-boss',
+    capabilities: FULL_CAPABILITIES,
     schema: 'pgboss',
     tables: ['job', 'queue', 'schedule', 'version'],
     schemaVersion: 37,
@@ -119,7 +130,7 @@ export function schemaProbe(overrides: Partial<SchemaProbe> = {}): SchemaProbe {
       label: 'pg-boss v10+ (single-table, snake_case)',
       supported: true,
       versionVerified: true,
-      verifiedAgainst: [{ schemaVersion: 37, pgBoss: '12.27.0' }],
+      verifiedAgainst: [{ schemaVersion: 37, release: '12.27.0' }],
     },
     features: ['createdOn', 'expireSeconds', 'heartbeatOn'],
     hasQueueTable: true,

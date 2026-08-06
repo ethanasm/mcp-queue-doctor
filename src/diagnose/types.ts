@@ -7,7 +7,7 @@ import type {
   ScheduleStatus,
   SchemaProbe,
   StuckJob,
-} from '../pgboss/types.js';
+} from '../queue/types.js';
 
 export type Severity = 'critical' | 'warning' | 'info';
 

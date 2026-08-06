@@ -8,7 +8,17 @@ import {
   type DialectMatch,
 } from './dialect.js';
 import { SchemaRefs } from './sql.js';
-import type { SchemaProbe } from './types.js';
+import type { QueueCapabilities, SchemaProbe } from '../queue/types.js';
+
+/** Nothing can be answered when no dialect matched. */
+const NO_CAPABILITIES: QueueCapabilities = {
+  retainsFinishedJobs: false,
+  jobExpiry: false,
+  heartbeats: false,
+  schedules: false,
+  queueConfig: false,
+  firingHistory: false,
+};
 
 interface TableNameRow {
   table_name: string;
@@ -56,6 +66,8 @@ export async function probeSchema(db: ReadOnlyDb, schema: string): Promise<Probe
     return {
       refs: null,
       probe: {
+        backend: 'pg-boss',
+        capabilities: NO_CAPABILITIES,
         schema,
         tables,
         schemaVersion: null,
@@ -83,6 +95,8 @@ export async function probeSchema(db: ReadOnlyDb, schema: string): Promise<Probe
     return {
       refs: null,
       probe: {
+        backend: 'pg-boss',
+        capabilities: NO_CAPABILITIES,
         schema,
         tables,
         schemaVersion,
@@ -104,6 +118,17 @@ export async function probeSchema(db: ReadOnlyDb, schema: string): Promise<Probe
   return {
     refs: dialect.supported ? new SchemaRefs(schema, match) : null,
     probe: {
+      backend: 'pg-boss',
+      capabilities: {
+        // pg-boss keeps terminal rows until retention deletes them, which is
+        // what makes windowed counts and the retention-window rule possible.
+        retainsFinishedJobs: dialect.supported,
+        jobExpiry: match.features.has('expireSeconds'),
+        heartbeats: match.features.has('heartbeatOn'),
+        schedules: match.hasScheduleTable,
+        queueConfig: match.hasQueueTable,
+        firingHistory: dialect.supported,
+      },
       schema,
       tables,
       schemaVersion,

@@ -112,6 +112,7 @@ describeIfConfigured('pg-boss versions (integration)', () => {
       maxRows: 1000,
       logLevel: 'silent',
       axiom: null,
+      backend: 'pgboss' as const,
     });
     connections.push(db);
     return new PgBossAdapter(db, schema);
@@ -239,6 +240,7 @@ describeIfConfigured('pg-boss versions (integration)', () => {
         maxRows: 10,
         logLevel: 'silent',
       axiom: null,
+      backend: 'pgboss' as const,
       });
       connections.push(db);
 
@@ -257,6 +259,7 @@ describeIfConfigured('pg-boss versions (integration)', () => {
         maxRows: 10,
         logLevel: 'silent',
       axiom: null,
+      backend: 'pgboss' as const,
       });
       connections.push(db);
 

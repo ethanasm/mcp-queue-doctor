@@ -1,7 +1,8 @@
 # mcp-queue-doctor
 
-An [MCP](https://modelcontextprotocol.io) server that **diagnoses** pg-boss job
-queues — retry storms, stuck workers, missed schedules, expiry overruns — and
+An [MCP](https://modelcontextprotocol.io) server that **diagnoses** Postgres job
+queues — [pg-boss](https://github.com/timgit/pg-boss) and
+[graphile-worker](https://github.com/graphile/worker) — retry storms, stuck workers, missed schedules, expiry overruns — and
 reports what is broken, why, and the safest way to recover.
 
 ```
@@ -92,6 +93,42 @@ Failures are classified (`rate_limit`, `transient_transport`, `auth`,
 `not_found`) because the class changes the advice: the right response to a storm
 of 429s is close to the opposite of the right response to connection resets.
 
+## Backends
+
+| Backend | Support | Verified against |
+|:---|:---|:---|
+| pg-boss v11+ | Full | 11.1.2 (schema 26), 12.27.0 (schema 37) |
+| pg-boss v10 | Recognised, refused — see below | 10.4.2 (schema 24) |
+| pg-boss v9 and earlier | Recognised, refused | — |
+| graphile-worker 0.17 | Partial, capability-declared | 0.17.3 |
+
+Select with `QUEUE_DOCTOR_BACKEND=pgboss` (default) or `graphile`; the schema
+default follows the backend.
+
+### Capabilities, not zeros
+
+Backends don't just name columns differently — they model work differently.
+graphile-worker **deletes a job when it succeeds**, has no per-job expiry, no
+worker heartbeats, and keeps cron expressions in a file rather than the
+database. So "how many completed in the last day" has no answer there at any
+price.
+
+Every backend therefore declares what it can answer, and rules that depend on
+missing data **stay silent** rather than reporting a zero — a zero reads like a
+measurement.
+
+| Rule | pg-boss v11+ | graphile-worker |
+|:---|:---:|:---:|
+| `retry-storm` | ✅ | ✅ |
+| `stuck-jobs` | ✅ (with heartbeats) | ✅ (age only) |
+| `expiry-overrun` | ✅ | — no expiry exists |
+| `missed-schedule` | ✅ | — cron lives in a file |
+| `duplicate-registration` | ✅ | — no firing history |
+| `retention-window` | ✅ | — nothing is retained |
+| `dead-queue` | ✅ | — no queue registry |
+
+`server_info` reports the capability set and spells out each limitation.
+
 ## Versioned against pg-boss
 
 pg-boss's tables are not a stable API. Across versions it has renamed every
@@ -125,8 +162,18 @@ So schema knowledge lives in one file, [`src/pgboss/dialect.ts`](src/pgboss/dial
 `server_info` reports the matched dialect, the schema version, whether that
 version has been *verified* against real pg-boss, and any reduced capabilities.
 
-Currently verified: **pg-boss 12.27.0 (schema version 37)**, checked by booting
-it and reading `information_schema`. Supported floor: **pg-boss v10+**.
+This is not a theoretical concern — it has already caught a real bug. The
+dialect originally claimed a **v10** floor, on the belief that v10 removed the
+`archive` table. Booting pg-boss 10.4.2 showed the archive table still present
+and expiry still an `expire_in` interval, so the dialect was rejecting v10
+outright and matching nothing at all for it. The real floor is **v11**, and
+v10 now has its own dialect: recognised, and refused by name, because reading
+the job table alone on v10 silently misses everything already archived.
+
+CI keeps this honest. The integration suite boots pg-boss 10, 11 and 12 into
+separate schemas and asserts that the observed schema version appears in the
+dialect's verified list — so a future pg-boss that changes the schema fails
+loudly rather than running unverified SQL.
 
 ## Read-only, by construction
 
@@ -147,12 +194,31 @@ Timeouts bind as parameters via `set_config(..., is_local => true)` rather than
 being interpolated into SQL. The schema name — the one identifier that cannot be
 a bind parameter — is validated against an identifier grammar and quoted.
 
+## Log correlation (optional)
+
+Queue state says *that* a job failed; application logs usually say *why*. Point
+the server at a log backend and findings quote the lines behind a failure.
+
+```bash
+QUEUE_DOCTOR_AXIOM_TOKEN=xapt-...      # read-capable PAT
+QUEUE_DOCTOR_AXIOM_DATASET=app-prod
+QUEUE_DOCTOR_AXIOM_ORG_ID=your-org
+QUEUE_DOCTOR_AXIOM_QUEUE_FIELD=job     # field carrying the queue name
+```
+
+Deliberately optional, and deliberately unable to break anything: a dead log
+backend never turns a working diagnosis into a failed one, and "we did not
+look" stays distinguishable from "we looked and found nothing" — otherwise an
+absent log line reads as evidence of absence. Half-configured settings are a
+startup error rather than a silent downgrade.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 |:---|:---|:---|
 | `QUEUE_DOCTOR_DATABASE_URL` / `DATABASE_URL` | — | **Required.** Postgres connection string |
-| `QUEUE_DOCTOR_SCHEMA` | `pgboss` | Schema pg-boss was installed into |
+| `QUEUE_DOCTOR_BACKEND` | `pgboss` | `pgboss` or `graphile` |
+| `QUEUE_DOCTOR_SCHEMA` | per backend | Schema the queue was installed into |
 | `QUEUE_DOCTOR_STATEMENT_TIMEOUT_MS` | `5000` | Per-query timeout (100–120000) |
 | `QUEUE_DOCTOR_MAX_ROWS` | `500` | Row cap per query (1–10000) |
 | `QUEUE_DOCTOR_LOG_LEVEL` | `info` | `debug`/`info`/`warn`/`error`/`silent` (stderr) |
@@ -163,9 +229,9 @@ See [`.env.example`](.env.example). Requires Node.js ≥ 20.11.
 
 - **Not a queue browser.** To page through jobs, `psql` is better.
 - **Not a dashboard.** This is agent infrastructure; your MCP client is the UI.
-- **Not multi-backend.** One adapter done properly beats three done shallowly.
-  There is an adapter boundary so rules never touch pg-boss SQL directly, which
-  keeps a second adapter *possible* — it is not a promise that one is coming.
+- **Not a Redis queue tool.** Both supported backends are Postgres-native,
+  which is what makes the read-only transaction guarantee possible at all.
+  BullMQ and Celery would need a different safety story.
 - **Not a writer.** It will not retry, cancel, or purge anything.
 
 ## Roadmap
@@ -174,9 +240,11 @@ See [`.env.example`](.env.example). Requires Node.js ≥ 20.11.
 - [x] The read-only tool surface
 - [x] The diagnosis engine
 - [x] A `docker compose up` demo with a chaos worker
+- [x] Integration tests against real pg-boss 10/11/12 in CI
+- [x] Log correlation, so findings can cite application logs
+- [x] A second adapter (graphile-worker)
 - [ ] Opt-in write tools (`retry_job`, `cancel_job`) behind an explicit flag
-- [ ] Log-provider correlation, so findings can cite application logs
-- [ ] A second adapter, if the pg-boss story earns it
+- [ ] Configurable rule thresholds
 
 ## Development
 
@@ -185,10 +253,22 @@ npm install
 npm run verify     # lint + typecheck + test + build
 ```
 
-The suite drives the database layer through a scripted fake client and the rules
-through fixtures reconstructing each motivating incident, so it runs with no
-Postgres, no containers, and no network. For a real end-to-end run, use
-[`examples/demo`](examples/demo).
+The unit suite drives the database layer through a scripted fake client and the
+rules through fixtures reconstructing each motivating incident, so `npm test`
+runs with no Postgres, no containers, and no network.
+
+The integration suite boots real pg-boss (v10, v11, v12) and real
+graphile-worker against a live Postgres:
+
+```bash
+docker run -d -p 55432:5432 -e POSTGRES_USER=qd -e POSTGRES_PASSWORD=qd \
+  -e POSTGRES_DB=qd postgres:16-alpine
+QUEUE_DOCTOR_TEST_DATABASE_URL=postgres://qd:qd@127.0.0.1:55432/qd \
+  npm run test:integration
+```
+
+It skips itself when that variable is unset, so a contributor without Postgres
+is never blocked. For a hands-on run, use [`examples/demo`](examples/demo).
 
 ## License
 

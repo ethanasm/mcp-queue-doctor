@@ -11,7 +11,18 @@ export { isValidIdentifier, quoteIdentifier };
  * misconfigured server fails immediately with every problem listed at once
  * rather than surfacing them one failed tool call at a time.
  */
+export const BACKENDS = ['pgboss', 'graphile'] as const;
+export type Backend = (typeof BACKENDS)[number];
+
+/** Each backend installs into a different schema by default. */
+const DEFAULT_SCHEMA_FOR: Record<Backend, string> = {
+  pgboss: 'pgboss',
+  graphile: 'graphile_worker',
+};
+
 export interface QueueDoctorConfig {
+  /** Queue system to diagnose. */
+  readonly backend: Backend;
   /** Postgres connection string. */
   readonly databaseUrl: string;
   /** Schema pg-boss was installed into. */
@@ -39,6 +50,7 @@ export class ConfigError extends Error {
 }
 
 export const DEFAULT_SCHEMA = 'pgboss';
+export const DEFAULT_BACKEND: Backend = 'pgboss';
 export const DEFAULT_STATEMENT_TIMEOUT_MS = 5_000;
 export const DEFAULT_MAX_ROWS = 500;
 export const DEFAULT_LOG_LEVEL: LogLevel = 'info';
@@ -76,7 +88,21 @@ export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
     );
   }
 
-  const schema = env['QUEUE_DOCTOR_SCHEMA']?.trim() || DEFAULT_SCHEMA;
+  const rawBackend = env['QUEUE_DOCTOR_BACKEND']?.trim().toLowerCase();
+  let backend: Backend = DEFAULT_BACKEND;
+  if (rawBackend !== undefined && rawBackend !== '') {
+    if ((BACKENDS as readonly string[]).includes(rawBackend)) {
+      backend = rawBackend as Backend;
+    } else {
+      problems.push(
+        `QUEUE_DOCTOR_BACKEND must be one of ${BACKENDS.join('|')} (got ${JSON.stringify(rawBackend)})`,
+      );
+    }
+  }
+
+  // The schema default follows the backend, so switching backends does not
+  // also require remembering to change the schema.
+  const schema = env['QUEUE_DOCTOR_SCHEMA']?.trim() || DEFAULT_SCHEMA_FOR[backend];
   if (!isValidIdentifier(schema)) {
     problems.push(
       `QUEUE_DOCTOR_SCHEMA must be a plain SQL identifier of at most ${MAX_IDENTIFIER_BYTES} bytes (got ${JSON.stringify(schema)})`,
@@ -113,7 +139,7 @@ export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
 
   if (problems.length > 0) throw new ConfigError(problems);
 
-  return { databaseUrl, schema, statementTimeoutMs, maxRows, logLevel, axiom };
+  return { backend, databaseUrl, schema, statementTimeoutMs, maxRows, logLevel, axiom };
 }
 
 /**
