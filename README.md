@@ -60,6 +60,71 @@ Then ask: *"Is anything wrong with my job queue?"*
 **Want to see it work first?** [`examples/demo`](examples/demo) spins up a
 throwaway Postgres and manufactures seven failures in about a minute.
 
+## Connecting it
+
+The server speaks stdio, so every MCP client starts it as a subprocess. The
+only thing that varies is where the config lives — and whether that process can
+reach your database.
+
+**Claude Desktop** — `~/Library/Application Support/Claude/claude_desktop_config.json`
+on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows. Use the
+`mcpServers` block above, then restart the app.
+
+Desktop launches its subprocesses from the app bundle, not a login shell, so
+`PATH` is minimal and a bare `mcp-queue-doctor` or `npx` often fails to resolve.
+Give it an absolute path — `which mcp-queue-doctor` after a global install, or
+the absolute path to `npx` with `["-y", "mcp-queue-doctor"]` as its args.
+
+**Claude Code** — one command, no file editing:
+
+```bash
+claude mcp add queue-doctor -e QUEUE_DOCTOR_DATABASE_URL=postgres://... -- npx -y mcp-queue-doctor
+```
+
+Add `-s project` to write a checked-in `.mcp.json` at the repo root instead of
+your personal config, so everyone working in that repo gets the tool.
+
+**Cloud / remote sessions** (Claude Code on the web, and any other headless
+runner) — a checked-in `.mcp.json` is the only mechanism that works, because
+nobody is there to answer an approval prompt. Reference the connection string
+rather than committing it; Claude Code expands `${VAR}` and `${VAR:-default}`
+in `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "queue-doctor": {
+      "command": "npx",
+      "args": ["-y", "mcp-queue-doctor"],
+      "env": { "QUEUE_DOCTOR_DATABASE_URL": "${QUEUE_DOCTOR_DATABASE_URL}" }
+    }
+  }
+}
+```
+
+Project-scoped servers still need to be trusted before they start. In a
+headless session that means setting `enableAllProjectMcpServers: true` in the
+repo's `.claude/settings.json`, since the interactive approval never arrives.
+
+**Reachability is the real constraint**, not the config. The server runs
+wherever the client runs, and it connects to Postgres directly — there is no
+hosted component in between. A cloud sandbox can therefore only diagnose a
+database inside that sandbox: the [demo stack](examples/demo), or a dev stack
+the session brought up itself. A production queue bound to loopback on your own
+host is not reachable from a sandbox at all, and exposing it to make it
+reachable is the wrong trade.
+
+Diagnose production from a client on a machine that already has a route to it —
+your laptop, over an SSH tunnel:
+
+```bash
+ssh -N -L 5432:127.0.0.1:5432 prod-host
+```
+
+and point `QUEUE_DOCTOR_DATABASE_URL` at `127.0.0.1:5432`. The tunnel is the
+access grant, it lasts exactly as long as the terminal stays open, and the
+credentials never leave your machine.
+
 ## Tools
 
 | Tool | Answers |
