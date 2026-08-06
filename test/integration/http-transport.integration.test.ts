@@ -54,6 +54,14 @@ function validateParams(input: unknown): { ok: true; params: unknown[] } | { ok:
         if (!isScalar(value[j])) {
           return { ok: false, reason: `params[${i}][${j}] must be a scalar` };
         }
+        // Booleans inside an array are refused by the reference endpoint
+        // because postgres-js mis-binds them (it declares the array with the
+        // element OID, then applies the scalar serializer). Mirrored here so
+        // an adapter that starts sending one fails in CI rather than getting a
+        // silently wrong answer from a real deployment.
+        if (typeof value[j] === 'boolean') {
+          return { ok: false, reason: `params[${i}][${j}] must not be a boolean` };
+        }
       }
       continue;
     }

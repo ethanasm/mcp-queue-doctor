@@ -25,6 +25,15 @@ describeIfConfigured('graphile-worker (integration)', () => {
   let release: (() => Promise<void>) | null = null;
 
   beforeAll(async () => {
+    // CI gets a fresh Postgres per run, but a developer's container is
+    // long-lived: without this the fixtures stack up and the counts below
+    // become multiples of themselves on the second run. Start from nothing so
+    // the suite is idempotent wherever it runs.
+    const { Pool: SetupPool } = (await import('pg')).default;
+    const setup = new SetupPool({ connectionString: DATABASE_URL });
+    await setup.query(`drop schema if exists ${SCHEMA} cascade`);
+    await setup.end();
+
     const { makeWorkerUtils } = (await import('graphile-worker')) as any;
     const utils = await makeWorkerUtils({ connectionString: DATABASE_URL });
     await utils.migrate();
