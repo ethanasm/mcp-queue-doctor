@@ -69,6 +69,7 @@ describeIfConfigured('graphile-worker (integration)', () => {
       maxRows: 1000,
       logLevel: 'silent',
       axiom: null,
+      httpSql: null,
     });
     connections.push(db);
     return new GraphileWorkerAdapter(db, schema);

@@ -23,8 +23,14 @@ const DEFAULT_SCHEMA_FOR: Record<Backend, string> = {
 export interface QueueDoctorConfig {
   /** Queue system to diagnose. */
   readonly backend: Backend;
-  /** Postgres connection string. */
+  /** Postgres connection string. Empty when `httpSql` is configured instead. */
   readonly databaseUrl: string;
+  /**
+   * Run SQL over an HTTPS read-only endpoint rather than a Postgres
+   * connection. Null is the normal case. Set when the database is deliberately
+   * unreachable and the application in front of it is not.
+   */
+  readonly httpSql: HttpSqlEndpointConfig | null;
   /** Schema pg-boss was installed into. */
   readonly schema: string;
   /** Per-query `statement_timeout`, applied inside the read-only transaction. */
@@ -37,6 +43,11 @@ export interface QueueDoctorConfig {
    * enriches findings but the server is fully useful without it.
    */
   readonly axiom: AxiomConfig | null;
+}
+
+export interface HttpSqlEndpointConfig {
+  readonly url: string;
+  readonly token: string;
 }
 
 export class ConfigError extends Error {
@@ -81,10 +92,15 @@ export type EnvLike = Record<string, string | undefined>;
 export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
   const problems: string[] = [];
 
+  const httpSql = parseHttpSql(env, problems);
+
+  // Exactly one transport. The HTTP endpoint takes precedence when both are
+  // present, because the connection string is the one likely to be inherited
+  // from an ambient `DATABASE_URL` the operator did not mean for us.
   const databaseUrl = env['QUEUE_DOCTOR_DATABASE_URL'] ?? env['DATABASE_URL'] ?? '';
-  if (databaseUrl.trim() === '') {
+  if (httpSql === null && databaseUrl.trim() === '') {
     problems.push(
-      'QUEUE_DOCTOR_DATABASE_URL (or DATABASE_URL) is required — the Postgres database pg-boss runs in',
+      'QUEUE_DOCTOR_DATABASE_URL (or DATABASE_URL) is required — the Postgres database the queue runs in. Alternatively set QUEUE_DOCTOR_HTTP_SQL_URL + QUEUE_DOCTOR_HTTP_SQL_TOKEN to query through a read-only SQL endpoint.',
     );
   }
 
@@ -139,7 +155,57 @@ export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
 
   if (problems.length > 0) throw new ConfigError(problems);
 
-  return { backend, databaseUrl, schema, statementTimeoutMs, maxRows, logLevel, axiom };
+  return {
+    backend,
+    databaseUrl: httpSql === null ? databaseUrl : '',
+    httpSql,
+    schema,
+    statementTimeoutMs,
+    maxRows,
+    logLevel,
+    axiom,
+  };
+}
+
+/**
+ * All-or-nothing, and for the same reason as Axiom: a URL without a token
+ * would fail on every call with a 401, and reporting that as a configuration
+ * problem at startup beats discovering it one tool call at a time.
+ */
+function parseHttpSql(env: EnvLike, problems: string[]): HttpSqlEndpointConfig | null {
+  const url = env['QUEUE_DOCTOR_HTTP_SQL_URL']?.trim() ?? '';
+  const token = env['QUEUE_DOCTOR_HTTP_SQL_TOKEN']?.trim() ?? '';
+
+  if (url === '' && token === '') return null;
+
+  if (url === '' || token === '') {
+    problems.push(
+      `HTTP SQL transport is partially configured — also set ${
+        url === '' ? 'QUEUE_DOCTOR_HTTP_SQL_URL' : 'QUEUE_DOCTOR_HTTP_SQL_TOKEN'
+      } (or unset both to connect to Postgres directly)`,
+    );
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    problems.push(`QUEUE_DOCTOR_HTTP_SQL_URL must be an absolute URL (got ${JSON.stringify(url)})`);
+    return null;
+  }
+
+  // The token is a bearer credential; over plain HTTP it is readable by
+  // anything on the path. Loopback is exempt because that is how you test.
+  const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  if (parsed.protocol !== 'https:' && !isLoopback) {
+    problems.push(
+      `QUEUE_DOCTOR_HTTP_SQL_URL must use https (got ${parsed.protocol}//) — the bearer token would otherwise cross the network in the clear`,
+    );
+    return null;
+  }
+
+  return { url, token };
 }
 
 /**

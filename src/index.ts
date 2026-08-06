@@ -68,6 +68,10 @@ async function main(): Promise<void> {
     backend: config.backend,
     adapter: adapter.name,
     logProvider: logProvider.name,
+    // Which door we went through matters when reading a later failure: over
+    // HTTP the timeout and row cap are the endpoint's, not ours.
+    transport: config.httpSql === null ? 'postgres' : 'http',
+    ...(config.httpSql === null ? {} : { endpoint: config.httpSql.url }),
   });
 }
 

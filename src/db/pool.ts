@@ -1,6 +1,7 @@
 import pg from 'pg';
 
 import type { QueueDoctorConfig } from '../config.js';
+import { HttpSqlPool } from './http.js';
 import { ReadOnlyDb } from './readonly.js';
 
 /**
@@ -19,6 +20,23 @@ const { Pool } = pg;
  * option and the failure mode it guards against is writing to production.
  */
 export function createReadOnlyDb(config: QueueDoctorConfig): ReadOnlyDb {
+  if (config.httpSql !== null) {
+    // The endpoint runs its own read-only transaction and enforces its own
+    // statement_timeout, so ours becomes the wall-clock budget for the HTTP
+    // round trip. The margin covers connect + TLS on a cold call; without it a
+    // request could be aborted locally while the far end was still answering,
+    // which reads as a transport failure rather than the slow query it was.
+    const pool = new HttpSqlPool({
+      url: config.httpSql.url,
+      token: config.httpSql.token,
+      requestTimeoutMs: config.statementTimeoutMs + 10_000,
+    });
+    return new ReadOnlyDb(pool, {
+      statementTimeoutMs: config.statementTimeoutMs,
+      maxRows: config.maxRows,
+    });
+  }
+
   const pool = new Pool({
     connectionString: config.databaseUrl,
     application_name: 'mcp-queue-doctor',

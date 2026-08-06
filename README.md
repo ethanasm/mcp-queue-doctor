@@ -278,11 +278,48 @@ look" stays distinguishable from "we looked and found nothing" — otherwise an
 absent log line reads as evidence of absence. Half-configured settings are a
 startup error rather than a silent downgrade.
 
+## Reaching a database you cannot connect to
+
+Production queues are often the ones you most want diagnosed and least able to
+reach: Postgres bound to loopback, no port forwarding, only the application in
+front of it exposed. Opening the database to the network so a diagnostic can
+connect is a poor trade — the grant is permanent and far wider than the need.
+
+So the server can run its SQL over HTTPS against a read-only SQL endpoint
+instead:
+
+```bash
+QUEUE_DOCTOR_HTTP_SQL_URL=https://your-app.example/api/admin/sql
+QUEUE_DOCTOR_HTTP_SQL_TOKEN=...
+```
+
+Set these and no connection string is needed; set both and the HTTP transport
+wins, so an ambient `DATABASE_URL` cannot quietly become the target. The
+endpoint must accept `{"query": "...", "params": [...]}` and answer with
+`{"rows": [...], "truncated": bool}`. Reference implementation:
+[showbook's `/api/admin/sql`](https://github.com/ethanasm/showbook/blob/main/apps/web/app/api/admin/sql/route.ts).
+
+The safety properties move to the far end, which is an improvement rather than
+a compromise. The endpoint opens its own read-only transaction, enforces its
+own timeout and row cap, can rate-limit, can log every query, and can be backed
+by a role with narrower grants than the application's own — none of which
+depend on this client being correct. What changes for you: the endpoint's
+`statement_timeout` and row cap win over `QUEUE_DOCTOR_STATEMENT_TIMEOUT_MS`
+and `QUEUE_DOCTOR_MAX_ROWS`, a truncating endpoint is reported as `truncated`
+rather than silently short, and one `diagnose` costs roughly a dozen requests
+against whatever rate limit is in force.
+
+Bind parameters are required, not optional: a client forced to inline its own
+literals to reach a read-only endpoint would be building an injection sink to
+get there.
+
 ## Configuration
 
 | Variable | Default | Purpose |
 |:---|:---|:---|
-| `QUEUE_DOCTOR_DATABASE_URL` / `DATABASE_URL` | — | **Required.** Postgres connection string |
+| `QUEUE_DOCTOR_DATABASE_URL` / `DATABASE_URL` | — | **Required**, unless the HTTP transport is used. Postgres connection string |
+| `QUEUE_DOCTOR_HTTP_SQL_URL` | — | Read-only SQL endpoint to query through instead of connecting |
+| `QUEUE_DOCTOR_HTTP_SQL_TOKEN` | — | Bearer token for that endpoint |
 | `QUEUE_DOCTOR_BACKEND` | `pgboss` | `pgboss` or `graphile` |
 | `QUEUE_DOCTOR_SCHEMA` | per backend | Schema the queue was installed into |
 | `QUEUE_DOCTOR_STATEMENT_TIMEOUT_MS` | `5000` | Per-query timeout (100–120000) |

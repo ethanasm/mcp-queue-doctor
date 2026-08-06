@@ -93,6 +93,71 @@ describe('loadConfig', () => {
   });
 });
 
+describe('HTTP SQL transport configuration', () => {
+  const HTTP_URL = 'https://app.example/api/admin/sql';
+
+  it('is absent unless configured', () => {
+    expect(loadConfig({ DATABASE_URL: DB_URL }).httpSql).toBeNull();
+  });
+
+  it('needs no database URL, because it is the alternative to one', () => {
+    const config = loadConfig({
+      QUEUE_DOCTOR_HTTP_SQL_URL: HTTP_URL,
+      QUEUE_DOCTOR_HTTP_SQL_TOKEN: 'tok',
+    });
+
+    expect(config.httpSql).toEqual({ url: HTTP_URL, token: 'tok' });
+    expect(config.databaseUrl).toBe('');
+  });
+
+  it('wins over an ambient DATABASE_URL rather than silently ignoring itself', () => {
+    const config = loadConfig({
+      DATABASE_URL: DB_URL,
+      QUEUE_DOCTOR_HTTP_SQL_URL: HTTP_URL,
+      QUEUE_DOCTOR_HTTP_SQL_TOKEN: 'tok',
+    });
+
+    expect(config.httpSql?.url).toBe(HTTP_URL);
+    // Cleared, so nothing downstream can accidentally open a socket to a
+    // database the operator did not mean to point us at.
+    expect(config.databaseUrl).toBe('');
+  });
+
+  it.each([
+    ['QUEUE_DOCTOR_HTTP_SQL_URL', { QUEUE_DOCTOR_HTTP_SQL_TOKEN: 'tok' }],
+    ['QUEUE_DOCTOR_HTTP_SQL_TOKEN', { QUEUE_DOCTOR_HTTP_SQL_URL: HTTP_URL }],
+  ])('reports a half-configured transport, naming %s', (missing, env) => {
+    expect(() => loadConfig(env)).toThrow(new RegExp(missing));
+  });
+
+  it('refuses to send a bearer token over plaintext http', () => {
+    expect(() =>
+      loadConfig({
+        QUEUE_DOCTOR_HTTP_SQL_URL: 'http://app.example/api/admin/sql',
+        QUEUE_DOCTOR_HTTP_SQL_TOKEN: 'tok',
+      }),
+    ).toThrow(/must use https/);
+  });
+
+  it('allows plaintext on loopback, which is how you test a tunnel', () => {
+    const config = loadConfig({
+      QUEUE_DOCTOR_HTTP_SQL_URL: 'http://localhost:3002/api/admin/sql',
+      QUEUE_DOCTOR_HTTP_SQL_TOKEN: 'tok',
+    });
+
+    expect(config.httpSql?.url).toBe('http://localhost:3002/api/admin/sql');
+  });
+
+  it('rejects a URL that is not absolute', () => {
+    expect(() =>
+      loadConfig({
+        QUEUE_DOCTOR_HTTP_SQL_URL: '/api/admin/sql',
+        QUEUE_DOCTOR_HTTP_SQL_TOKEN: 'tok',
+      }),
+    ).toThrow(/absolute URL/);
+  });
+});
+
 describe('identifier handling', () => {
   it('accepts ordinary identifiers', () => {
     expect(isValidIdentifier('pgboss')).toBe(true);

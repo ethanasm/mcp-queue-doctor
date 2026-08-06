@@ -63,6 +63,41 @@ export class MissingRelationError extends QueueDoctorDbError {
   }
 }
 
+/**
+ * The transport refused the request because too many queries were sent in too
+ * short a window. Only reachable over the HTTP transport — a direct Postgres
+ * connection has no such budget — so it carries the server's `retry-after` to
+ * turn "it broke" into "wait this long".
+ */
+export class RateLimitedError extends QueueDoctorDbError {
+  readonly retryAfterSeconds: number | undefined;
+
+  constructor(
+    message: string,
+    options: QueueDoctorDbErrorOptions & { retryAfterSeconds?: number | undefined } = {},
+  ) {
+    super(message, options);
+    this.name = 'RateLimitedError';
+    this.retryAfterSeconds = options.retryAfterSeconds;
+  }
+}
+
+/** The transport rejected our credentials, so no query was ever run. */
+export class TransportAuthError extends QueueDoctorDbError {
+  constructor(message: string, options: QueueDoctorDbErrorOptions = {}) {
+    super(message, options);
+    this.name = 'TransportAuthError';
+  }
+}
+
+/** The transport itself failed — DNS, TLS, connection refused, non-JSON body. */
+export class TransportError extends QueueDoctorDbError {
+  constructor(message: string, options: QueueDoctorDbErrorOptions = {}) {
+    super(message, options);
+    this.name = 'TransportError';
+  }
+}
+
 function readStringField(err: unknown, key: string): string | undefined {
   if (typeof err !== 'object' || err === null) return undefined;
   const value = (err as Record<string, unknown>)[key];
@@ -75,6 +110,11 @@ function readStringField(err: unknown, key: string): string | undefined {
  * information the raw message alone would lose.
  */
 export function mapPostgresError(err: unknown, context: string): QueueDoctorDbError {
+  // A transport that already knows what went wrong (the HTTP executor reads a
+  // structured error envelope) has strictly better information than anything
+  // recoverable from a driver error's shape. Don't re-wrap and lose it.
+  if (err instanceof QueueDoctorDbError) return err;
+
   const code = readStringField(err, 'code');
   const detail = readStringField(err, 'detail');
   const message = err instanceof Error ? err.message : String(err);
