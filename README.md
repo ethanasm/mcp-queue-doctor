@@ -2,8 +2,9 @@
 
 An [MCP](https://modelcontextprotocol.io) server that **diagnoses** Postgres job
 queues — [pg-boss](https://github.com/timgit/pg-boss) and
-[graphile-worker](https://github.com/graphile/worker) — retry storms, stuck workers, missed schedules, expiry overruns — and
-reports what is broken, why, and the safest way to recover.
+[graphile-worker](https://github.com/graphile/worker). Retry storms, stuck
+workers, missed schedules, expiry overruns: what is broken, why, and the safest
+way to recover.
 
 ```
 ❌ "3 jobs in enrichment/corpus-fill are in state 'failed'."
@@ -133,7 +134,7 @@ measurement.
 
 pg-boss's tables are not a stable API. Across versions it has renamed every
 timestamp column (`createdon` → `created_on`), dropped a whole table (`archive`,
-removed in v10), changed a duration from an interval to an integer (`expire_in`
+removed in v11), changed a duration from an interval to an integer (`expire_in`
 → `expire_seconds`), partitioned the job table, and added columns
 (`heartbeat_on`) that materially change what can be diagnosed.
 
