@@ -1,3 +1,4 @@
+import type { LogCorrelation } from '../logs/types.js';
 import type {
   DuplicateFiring,
   FailedJob,
@@ -67,6 +68,8 @@ export interface Snapshot {
   readonly schedules: readonly ScheduleStatus[];
   readonly duplicateFirings: readonly DuplicateFiring[];
   readonly recentFailedJobs: readonly FailedJob[];
+  /** Application logs correlated to queues, when a provider is configured. */
+  readonly logs: LogCorrelation;
 }
 
 export interface RuleThresholds {
@@ -92,6 +95,8 @@ export interface RuleThresholds {
   readonly duplicateTickMin: number;
   /** Age at which a registered but empty queue is worth mentioning. */
   readonly idleQueueSeconds: number;
+  /** Correlated log lines attached to a finding as evidence. */
+  readonly correlatedLogSample: number;
 }
 
 export const DEFAULT_THRESHOLDS: RuleThresholds = {
@@ -108,6 +113,7 @@ export const DEFAULT_THRESHOLDS: RuleThresholds = {
   retentionMismatchMin: 5,
   duplicateTickMin: 2,
   idleQueueSeconds: 7 * 24 * 60 * 60,
+  correlatedLogSample: 5,
 };
 
 export type Rule = (snapshot: Snapshot, thresholds: RuleThresholds) => Finding[];

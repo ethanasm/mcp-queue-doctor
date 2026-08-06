@@ -49,7 +49,7 @@ describe('probeSchema', () => {
     const { probe, refs } = await probeSchema(dbFor({ tables: MODERN_TABLES }), 'pgboss');
 
     expect(probe.supported).toBe(true);
-    expect(probe.dialect?.id).toBe('pgboss-v10plus');
+    expect(probe.dialect?.id).toBe('pgboss-v11plus');
     expect(probe.dialect?.versionVerified).toBe(true);
     expect(probe.schemaVersion).toBe(37);
     expect(probe.limitations).toEqual([]);

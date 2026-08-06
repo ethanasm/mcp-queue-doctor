@@ -32,7 +32,7 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
-    files: ['eslint.config.js', 'vitest.config.ts'],
+    files: ['eslint.config.js', 'vitest.config.ts', 'vitest.integration.config.ts'],
     ...tseslint.configs.disableTypeChecked,
   },
   {

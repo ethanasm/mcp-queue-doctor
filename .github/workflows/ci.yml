@@ -43,3 +43,42 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # Boots real pg-boss — several major versions of it — against a real
+  # Postgres. The unit suite runs on fixtures, which means it agrees with the
+  # dialect even when the dialect is wrong; this job is what keeps the schema
+  # claims honest. It has already caught one: the dialect claimed a v10 floor
+  # on the belief that v10 dropped the archive table, and v10 still has it.
+  integration:
+    name: Integration (real pg-boss)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: queuedoctor
+          POSTGRES_PASSWORD: queuedoctor
+          POSTGRES_DB: queuedoctor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U queuedoctor"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Integration tests
+        env:
+          QUEUE_DOCTOR_TEST_DATABASE_URL: postgres://queuedoctor:queuedoctor@127.0.0.1:5432/queuedoctor
+        run: npm run test:integration

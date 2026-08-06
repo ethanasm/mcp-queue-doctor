@@ -5,6 +5,7 @@ import type { QueueDoctorConfig } from '../config.js';
 import { collectSnapshot, diagnose } from '../diagnose/engine.js';
 import { DEFAULT_THRESHOLDS } from '../diagnose/types.js';
 import { serializeError, type Logger } from '../logger.js';
+import type { LogProvider } from '../logs/types.js';
 import { UnsupportedSchemaError } from '../pgboss/adapter.js';
 import type { PgBossAdapter } from '../pgboss/adapter.js';
 import { evaluateSchedules } from '../pgboss/schedule.js';
@@ -14,6 +15,7 @@ export interface ToolDeps {
   readonly adapter: PgBossAdapter;
   readonly config: QueueDoctorConfig;
   readonly logger: Logger;
+  readonly logProvider: LogProvider;
 }
 
 const READ_ONLY_ANNOTATIONS = {
@@ -104,7 +106,7 @@ const hoursSchema = z.number().int().min(1).max(720);
 const minutesSchema = z.number().int().min(1).max(60 * 24 * 30);
 
 export function registerTools(server: McpServer, deps: ToolDeps): void {
-  const { adapter, config, logger } = deps;
+  const { adapter, config, logger, logProvider } = deps;
 
   server.registerTool(
     'server_info',
@@ -122,6 +124,15 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
         schema: config.schema,
         statementTimeoutMs: config.statementTimeoutMs,
         maxRows: config.maxRows,
+        logCorrelation: logProvider.configured
+          ? { provider: logProvider.name, enabled: true }
+          : {
+              provider: 'none',
+              enabled: false,
+              hint:
+                'Set QUEUE_DOCTOR_AXIOM_TOKEN, QUEUE_DOCTOR_AXIOM_DATASET and QUEUE_DOCTOR_AXIOM_ORG_ID ' +
+                'to have findings quote the application log lines behind a failure.',
+            },
       };
       try {
         const schemaProbe = await adapter.probeSchema();
@@ -414,6 +425,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
           windowSeconds: windowHours * 3600,
           stuckAfterSeconds: stuckAfterMinutes * 60,
           scheduleGraceSeconds: graceMinutes * 60,
+          logProvider,
         });
         const result = diagnose(snapshot, DEFAULT_THRESHOLDS);
         const findings = includeInfo
@@ -424,6 +436,12 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
           now: snapshot.now,
           windowHours,
           summary: result.summary,
+          logs: {
+            provider: snapshot.logs.provider,
+            configured: snapshot.logs.configured,
+            ok: snapshot.logs.ok,
+            error: snapshot.logs.error,
+          },
           schema: {
             dialect: snapshot.probe.dialect?.id ?? null,
             schemaVersion: snapshot.probe.schemaVersion,

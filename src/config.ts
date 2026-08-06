@@ -1,5 +1,6 @@
 import { isValidIdentifier, quoteIdentifier } from './db/identifier.js';
 import { isLogLevel, type LogLevel } from './logger.js';
+import type { AxiomConfig } from './logs/axiom.js';
 
 // Re-exported so configuration consumers have one import site for the
 // identifier rules that govern QUEUE_DOCTOR_SCHEMA.
@@ -20,6 +21,11 @@ export interface QueueDoctorConfig {
   /** Hard cap on rows returned to the caller from any single query. */
   readonly maxRows: number;
   readonly logLevel: LogLevel;
+  /**
+   * Optional log-correlation backend. Null is the normal case: correlation
+   * enriches findings but the server is fully useful without it.
+   */
+  readonly axiom: AxiomConfig | null;
 }
 
 export class ConfigError extends Error {
@@ -103,7 +109,41 @@ export function loadConfig(env: EnvLike = process.env): QueueDoctorConfig {
     }
   }
 
+  const axiom = parseAxiom(env, problems);
+
   if (problems.length > 0) throw new ConfigError(problems);
 
-  return { databaseUrl, schema, statementTimeoutMs, maxRows, logLevel };
+  return { databaseUrl, schema, statementTimeoutMs, maxRows, logLevel, axiom };
+}
+
+/**
+ * Axiom is all-or-nothing: a half-configured backend is reported as a
+ * configuration error rather than silently ignored, because "no logs" would
+ * otherwise be indistinguishable from "logs you forgot to finish wiring up".
+ */
+function parseAxiom(env: EnvLike, problems: string[]): AxiomConfig | null {
+  const token = env['QUEUE_DOCTOR_AXIOM_TOKEN']?.trim() ?? '';
+  const dataset = env['QUEUE_DOCTOR_AXIOM_DATASET']?.trim() ?? '';
+  const orgId = env['QUEUE_DOCTOR_AXIOM_ORG_ID']?.trim() ?? '';
+
+  if (token === '' && dataset === '' && orgId === '') return null;
+
+  const missing: string[] = [];
+  if (token === '') missing.push('QUEUE_DOCTOR_AXIOM_TOKEN');
+  if (dataset === '') missing.push('QUEUE_DOCTOR_AXIOM_DATASET');
+  if (orgId === '') missing.push('QUEUE_DOCTOR_AXIOM_ORG_ID');
+
+  if (missing.length > 0) {
+    problems.push(
+      `Axiom log correlation is partially configured — also set ${missing.join(', ')} (or unset them all to disable it)`,
+    );
+    return null;
+  }
+
+  return {
+    token,
+    dataset,
+    orgId,
+    queueField: env['QUEUE_DOCTOR_AXIOM_QUEUE_FIELD']?.trim() || 'job',
+  };
 }

@@ -10,6 +10,29 @@ function peakPerMinute(buckets: readonly { count: number }[]): number {
   return buckets.reduce((max, bucket) => Math.max(max, bucket.count), 0);
 }
 
+/**
+ * Log lines for a queue, trimmed to a sample.
+ *
+ * Returned as `undefined` when nothing is configured or nothing matched, so
+ * the evidence object simply omits the key rather than carrying an empty array
+ * that reads like "we looked and the logs were silent".
+ */
+function correlatedLogs(
+  snapshot: Snapshot,
+  queue: string,
+  limit: number,
+): readonly unknown[] | undefined {
+  if (!snapshot.logs.configured || !snapshot.logs.ok) return undefined;
+  const entries = snapshot.logs.byQueue[queue];
+  if (entries === undefined || entries.length === 0) return undefined;
+  return entries.slice(0, limit).map((entry) => ({
+    at: entry.timestamp,
+    level: entry.level,
+    event: entry.event,
+    message: entry.message,
+  }));
+}
+
 function spanSeconds(firstAt: string | null, lastAt: string | null): number | null {
   if (firstAt === null || lastAt === null) return null;
   const span = Date.parse(lastAt) - Date.parse(firstAt);
@@ -148,6 +171,7 @@ export const retryStormRule: Rule = (snapshot, thresholds) => {
         lastFailureAt: breakdown.lastAt,
         otherErrors: breakdown.topErrors.slice(1, 4),
         busiestMinutes: [...breakdown.buckets].sort((a, b) => b.count - a.count).slice(0, 5),
+        correlatedLogs: correlatedLogs(snapshot, breakdown.queue, thresholds.correlatedLogSample),
       },
       recovery: recoveryForFailureClass(failureClass, breakdown.queue),
     });
@@ -292,6 +316,7 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
           expireSeconds: job.expireSeconds,
           heartbeatAgeSeconds: job.heartbeatAgeSeconds,
         })),
+        correlatedLogs: correlatedLogs(snapshot, queue, thresholds.correlatedLogSample),
       },
       recovery: [
         {

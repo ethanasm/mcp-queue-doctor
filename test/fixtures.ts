@@ -1,3 +1,4 @@
+import { EMPTY_CORRELATION } from '../src/logs/types.js';
 import type { Snapshot } from '../src/diagnose/types.js';
 import type {
   FailedJob,
@@ -114,7 +115,7 @@ export function schemaProbe(overrides: Partial<SchemaProbe> = {}): SchemaProbe {
     tables: ['job', 'queue', 'schedule', 'version'],
     schemaVersion: 37,
     dialect: {
-      id: 'pgboss-v10plus',
+      id: 'pgboss-v11plus',
       label: 'pg-boss v10+ (single-table, snake_case)',
       supported: true,
       versionVerified: true,
@@ -142,6 +143,7 @@ export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
     schedules: [],
     duplicateFirings: [],
     recentFailedJobs: [],
+    logs: EMPTY_CORRELATION,
     ...overrides,
   };
 }

@@ -1,3 +1,4 @@
+import { correlate, NullLogProvider, EMPTY_CORRELATION, type LogProvider } from '../logs/types.js';
 import type { PgBossAdapter } from '../pgboss/adapter.js';
 import { evaluateSchedules, DEFAULT_GRACE_SECONDS } from '../pgboss/schedule.js';
 import { ALL_RULES } from './rules.js';
@@ -19,6 +20,10 @@ export interface CollectOptions {
   readonly scheduleGraceSeconds?: number;
   /** Cap on the failed jobs sampled for duration analysis. */
   readonly failedJobSample?: number;
+  /** Optional log backend. Omitted means no correlation is attempted. */
+  readonly logProvider?: LogProvider;
+  /** Cap on correlated log lines fetched per run. */
+  readonly logSample?: number;
 }
 
 export const DEFAULT_COLLECT_OPTIONS: CollectOptions = {
@@ -63,6 +68,20 @@ export async function collectSnapshot(
     adapter.duplicateFirings(scheduledQueues, options.windowSeconds),
   ]);
 
+  // Correlation is best-effort by construction: a log backend that is down
+  // must never turn a working diagnosis into a failed one.
+  const logProvider = options.logProvider ?? new NullLogProvider();
+  let logs = EMPTY_CORRELATION;
+  if (logProvider.configured) {
+    const operatorQueueNames = queues.filter((q) => !q.internal).map((q) => q.queue);
+    const fetched = await logProvider.fetchQueueLogs({
+      queues: operatorQueueNames,
+      windowSeconds: options.windowSeconds,
+      limit: options.logSample ?? 500,
+    });
+    logs = correlate(logProvider, fetched);
+  }
+
   const schedules = evaluateSchedules({
     schedules: scheduleRows,
     lastFired,
@@ -83,6 +102,7 @@ export async function collectSnapshot(
     schedules,
     duplicateFirings,
     recentFailedJobs,
+    logs,
   };
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "mcp-queue-doctor",
   "version": "0.0.1",
-  "description": "MCP server that diagnoses pg-boss job queues — evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
+  "description": "MCP server that diagnoses pg-boss job queues \u2014 evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
   "license": "MIT",
   "author": "Ethan Smith",
   "repository": {
@@ -39,9 +39,10 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
-    "test": "vitest run",
+    "test": "vitest run --config vitest.config.ts",
     "test:watch": "vitest",
-    "verify": "npm run lint && npm run typecheck && npm run test && npm run build"
+    "verify": "npm run lint && npm run typecheck && npm run test && npm run build",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
@@ -54,6 +55,9 @@
     "@types/node": "^26.1.2",
     "@types/pg": "^8.20.4",
     "eslint": "^10.8.0",
+    "pgboss10": "npm:pg-boss@^10.4.2",
+    "pgboss11": "npm:pg-boss@^11.1.2",
+    "pgboss12": "npm:pg-boss@^12.27.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.66.0",
     "vitest": "^4.1.10"

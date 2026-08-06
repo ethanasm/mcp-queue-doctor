@@ -4,6 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ConfigError, loadConfig } from './config.js';
 import { createReadOnlyDb } from './db/pool.js';
 import { createLogger, serializeError } from './logger.js';
+import { createLogProvider } from './logs/index.js';
 import { PgBossAdapter } from './pgboss/adapter.js';
 import { buildServer } from './server.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
@@ -27,7 +28,8 @@ async function main(): Promise<void> {
   const logger = createLogger(config.logLevel, { service: SERVER_NAME });
   const db = createReadOnlyDb(config);
   const adapter = new PgBossAdapter(db, config.schema);
-  const server = buildServer({ adapter, config, logger });
+  const logProvider = createLogProvider(config, logger);
+  const server = buildServer({ adapter, config, logger, logProvider });
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
@@ -63,6 +65,7 @@ async function main(): Promise<void> {
     event: 'server.ready',
     version: SERVER_VERSION,
     schema: config.schema,
+    logProvider: logProvider.name,
   });
 }
 

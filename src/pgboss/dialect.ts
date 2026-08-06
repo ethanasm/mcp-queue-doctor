@@ -3,7 +3,7 @@
  *
  * pg-boss's tables are not a stable API. Across major versions it has renamed
  * every timestamp column (`createdon` → `created_on`), dropped a whole table
- * (`archive`, removed in v10), changed a duration from an interval to an
+ * (`archive`, removed in v11), changed a duration from an interval to an
  * integer (`expire_in` → `expire_seconds`), partitioned the job table, and
  * added columns (`heartbeat_on`) that materially change what can be
  * diagnosed. Any tool that hard-codes one shape is a tool that breaks on the
@@ -76,7 +76,7 @@ export const SCHEDULE_COLUMN_KEYS = [
 export type ScheduleColumnKey = (typeof SCHEDULE_COLUMN_KEYS)[number];
 
 /**
- * Job states. pg-boss v10+ models these as an enum; earlier versions used
+ * Job states. Recent pg-boss models these as an enum; earlier versions used
  * text. The literal values have been stable, so they are shared rather than
  * per-dialect — but they live here so a future divergence has an obvious home.
  */
@@ -111,11 +111,16 @@ export interface DialectSpec {
     readonly version?: string;
   };
   /**
-   * Relations whose presence rules this dialect out. This is how a pre-v10
-   * installation is told apart from a modern one that happens to share
-   * column names.
+   * Relations whose presence rules this dialect out. This is how an older
+   * installation is told apart from a modern one that shares column names.
    */
   readonly disqualifyingRelations?: readonly string[];
+  /**
+   * Relations that must be present for this dialect to match. The mirror of
+   * `disqualifyingRelations`, and what lets the v10 layout be identified
+   * positively rather than by elimination.
+   */
+  readonly requiredRelations?: readonly string[];
   /** Logical → physical column names on the job relation. */
   readonly jobColumns: Partial<Record<JobColumnKey, string>>;
   /**
@@ -143,16 +148,23 @@ export interface DialectSpec {
 }
 
 /**
- * pg-boss v10 and newer: snake_case columns, one partitioned `job` table with
- * retention in place of an archive table, a `queue` table carrying per-queue
- * configuration, and `schedule` holding cron definitions.
+ * pg-boss v11 and newer: snake_case columns, one partitioned `job` table with
+ * retention in place of an archive table, `expire_seconds` as an integer, a
+ * `queue` table carrying per-queue configuration, and `schedule` holding cron
+ * definitions.
  *
- * Verified against pg-boss 12.27.0 (schema version 37) by booting it and
- * reading `information_schema`.
+ * Verified by booting pg-boss 11.1.2 (schema 26) and 12.27.0 (schema 37) and
+ * reading `information_schema` — see `test/integration/`.
+ *
+ * The floor is v11, not v10, and that correction came from actually running
+ * v10: it still has an `archive` table and still uses an `expire_in` interval.
+ * The original guess of "v10 removed the archive table" was wrong, which is
+ * the entire argument for matching on observed shape rather than on a
+ * remembered version boundary.
  */
 export const PGBOSS_MODERN: DialectSpec = {
-  id: 'pgboss-v10plus',
-  label: 'pg-boss v10+ (single-table, snake_case)',
+  id: 'pgboss-v11plus',
+  label: 'pg-boss v11+ (single-table, snake_case, expire_seconds)',
   supported: true,
   relations: { job: 'job', queue: 'queue', schedule: 'schedule', version: 'version' },
   disqualifyingRelations: ['archive'],
@@ -196,17 +208,68 @@ export const PGBOSS_MODERN: DialectSpec = {
     updatedOn: 'updated_on',
   },
   internalQueuePrefix: '__pgboss__',
-  verifiedAgainst: [{ schemaVersion: 37, pgBoss: '12.27.0' }],
+  verifiedAgainst: [
+    { schemaVersion: 26, pgBoss: '11.1.2' },
+    { schemaVersion: 37, pgBoss: '12.27.0' },
+  ],
 };
 
 /**
- * pg-boss v9 and earlier: concatenated lowercase column names and a separate
- * `archive` table holding completed and failed jobs.
+ * pg-boss v10: snake_case columns like the modern layout, but it still keeps
+ * finished jobs in a separate `archive` table and still expresses expiry as an
+ * `expire_in` interval rather than `expire_seconds`.
  *
- * Recognised deliberately, and refused. Diagnosing it against the modern
- * queries would miss every already-archived job — so the useful thing is to
- * name the layout precisely rather than report a vague "unknown schema", which
- * leaves the operator with nowhere to go.
+ * Recognised and refused. Every query here reads the job table alone, so on
+ * v10 a "failures in the last 24h" answer would silently omit everything
+ * pg-boss had already archived — and v10 archives completed jobs after 12
+ * hours by default. A confidently incomplete answer is the failure mode this
+ * whole project exists to avoid.
+ *
+ * Verified against pg-boss 10.4.2 (schema 24).
+ */
+export const PGBOSS_V10: DialectSpec = {
+  id: 'pgboss-v10',
+  label: 'pg-boss v10 (snake_case, separate archive table)',
+  supported: false,
+  unsupportedReason:
+    'pg-boss v10 still moves finished jobs into a separate archive table, so diagnosing the job table ' +
+    'alone would silently miss every already-archived job — and v10 archives completed jobs after 12 ' +
+    'hours by default. Upgrade to v11+, where retention keeps finished rows in the job table.',
+  relations: { job: 'job', queue: 'queue', schedule: 'schedule', version: 'version' },
+  requiredRelations: ['archive'],
+  jobColumns: {
+    id: 'id',
+    name: 'name',
+    state: 'state',
+    priority: 'priority',
+    data: 'data',
+    output: 'output',
+    createdOn: 'created_on',
+    startedOn: 'started_on',
+    completedOn: 'completed_on',
+    keepUntil: 'keep_until',
+    startAfter: 'start_after',
+    retryCount: 'retry_count',
+    retryLimit: 'retry_limit',
+    deadLetter: 'dead_letter',
+    policy: 'policy',
+    singletonKey: 'singleton_key',
+    // Note: v10 has `expire_in` (an interval), not `expire_seconds`. It is
+    // deliberately not mapped — the logical column means "seconds", and an
+    // interval is a different type that no query here could consume.
+  },
+  identifyingJobColumns: ['name', 'state', 'createdOn', 'completedOn', 'startedOn'],
+  internalQueuePrefix: '__pgboss__',
+  verifiedAgainst: [{ schemaVersion: 24, pgBoss: '10.4.2' }],
+};
+
+/**
+ * pg-boss v9 and earlier: concatenated lowercase column names
+ * (`createdon`, `completedon`) and a separate `archive` table.
+ *
+ * Recognised deliberately, and refused, for the same reason as v10 plus the
+ * column names being different throughout. Naming the layout precisely beats
+ * reporting a vague "unknown schema" that leaves the operator nowhere to go.
  */
 export const PGBOSS_LEGACY: DialectSpec = {
   id: 'pgboss-v9',
@@ -238,7 +301,7 @@ export const PGBOSS_LEGACY: DialectSpec = {
  * Match order. The modern dialect is tried first because it is the only
  * supported one; the legacy entry exists to produce a good error message.
  */
-export const DIALECTS: readonly DialectSpec[] = [PGBOSS_MODERN, PGBOSS_LEGACY];
+export const DIALECTS: readonly DialectSpec[] = [PGBOSS_MODERN, PGBOSS_V10, PGBOSS_LEGACY];
 
 export interface ObservedSchema {
   /** Relation names present in the target schema. */
@@ -270,6 +333,11 @@ export function selectDialect(observed: ObservedSchema): DialectMatch | null {
       observed.relations.has(relation),
     );
     if (disqualified) continue;
+
+    const missingRequired = (dialect.requiredRelations ?? []).some(
+      (relation) => !observed.relations.has(relation),
+    );
+    if (missingRequired) continue;
 
     const identified = dialect.identifyingJobColumns.every((key) => {
       const physical = dialect.jobColumns[key];

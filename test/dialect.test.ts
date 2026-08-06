@@ -38,6 +38,14 @@ const V12_JOB_COLUMNS = [
   'source_id', 'source_created_on', 'source_retry_count',
 ];
 
+/** pg-boss 10.4.2 (schema 24), read from a live instance. */
+const V10_RELATIONS = ['archive', 'job', 'queue', 'schedule', 'subscription', 'version'];
+const V10_JOB_COLUMNS = [
+  'id', 'name', 'priority', 'data', 'state', 'retry_limit', 'retry_count', 'retry_delay',
+  'retry_backoff', 'start_after', 'started_on', 'singleton_key', 'singleton_on', 'expire_in',
+  'created_on', 'completed_on', 'keep_until', 'output', 'dead_letter', 'policy',
+];
+
 const V9_RELATIONS = ['archive', 'job', 'schedule', 'subscription', 'version'];
 const V9_JOB_COLUMNS = [
   'id', 'name', 'priority', 'data', 'state', 'retrylimit', 'retrycount', 'startafter',
@@ -52,7 +60,7 @@ describe('selectDialect', () => {
   it('matches real pg-boss 12 on shape', () => {
     const match = selectDialect(observed(V12_RELATIONS, V12_JOB_COLUMNS));
 
-    expect(match?.dialect.id).toBe('pgboss-v10plus');
+    expect(match?.dialect.id).toBe('pgboss-v11plus');
     expect(match?.dialect.supported).toBe(true);
     expect(match?.hasQueueTable).toBe(true);
     expect(match?.hasScheduleTable).toBe(true);
@@ -74,12 +82,31 @@ describe('selectDialect', () => {
     expect(match?.dialect.unsupportedReason).toMatch(/archive/i);
   });
 
-  it('does not match the modern dialect when an archive table is present', () => {
-    // A half-migrated database with new column names but the old archive table
-    // must not be treated as modern: the archived rows would be invisible.
-    const match = selectDialect(observed([...V12_RELATIONS, 'archive'], V12_JOB_COLUMNS));
+  it('recognises pg-boss 10 and refuses it', () => {
+    // v10 looks modern — snake_case columns throughout — but still moves
+    // finished jobs into an archive table, so reading the job table alone
+    // would silently miss them. This is the case that proves matching on
+    // shape beats matching on a remembered version boundary: the dialect
+    // originally claimed a v10 floor and rejected v10 outright.
+    const match = selectDialect(observed(V10_RELATIONS, V10_JOB_COLUMNS));
 
-    expect(match?.dialect.id).not.toBe('pgboss-v10plus');
+    expect(match?.dialect.id).toBe('pgboss-v10');
+    expect(match?.dialect.supported).toBe(false);
+    expect(match?.dialect.unsupportedReason).toMatch(/archive/i);
+  });
+
+  it('does not treat v10 as the modern layout', () => {
+    const match = selectDialect(observed(V10_RELATIONS, V10_JOB_COLUMNS));
+
+    expect(match?.dialect.id).not.toBe('pgboss-v11plus');
+  });
+
+  it('does not offer expireSeconds on v10, where it is an interval', () => {
+    const match = selectDialect(observed(V10_RELATIONS, V10_JOB_COLUMNS));
+
+    // v10 has `expire_in` (an interval). Mapping it to the logical
+    // "seconds" column would hand queries a value of the wrong type.
+    expect(match?.features.has('expireSeconds')).toBe(false);
   });
 
   it('returns null when no dialect fits', () => {
@@ -92,7 +119,7 @@ describe('selectDialect', () => {
       observed(V12_RELATIONS, [...V12_JOB_COLUMNS, 'some_new_column_v13']),
     );
 
-    expect(match?.dialect.id).toBe('pgboss-v10plus');
+    expect(match?.dialect.id).toBe('pgboss-v11plus');
   });
 
   it('stops matching if an identifying column is renamed', () => {
@@ -104,6 +131,7 @@ describe('selectDialect', () => {
 
 describe('version reporting', () => {
   it('knows which schema version it was verified against', () => {
+    expect(isVerifiedVersion(PGBOSS_MODERN, 26)).toBe(true);
     expect(isVerifiedVersion(PGBOSS_MODERN, 37)).toBe(true);
     expect(isVerifiedVersion(PGBOSS_MODERN, 38)).toBe(false);
     expect(isVerifiedVersion(PGBOSS_MODERN, null)).toBe(false);
