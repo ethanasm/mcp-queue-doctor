@@ -9,6 +9,7 @@
  * package.json and before committing, so `npm version` updates both.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -42,4 +43,17 @@ if (existsSync(registryFile)) {
   }
   writeFileSync(registryFile, `${JSON.stringify(manifest, null, 2)}\n`);
   console.error(`server.json synced to ${version}`);
+
+  // `npm version` commits the files it manages plus src/version.ts, but not
+  // this one — so without an explicit stage the release commit ships a
+  // manifest a version behind, pointing the registry at an npm version that
+  // does not exist yet. Observed on the 0.2.2 release. The unit test cannot
+  // catch it: it compares working-tree files, which are correctly in sync;
+  // only the commit is wrong.
+  const staged = spawnSync('git', ['add', registryFile], { cwd: root });
+  if (staged.status !== 0) {
+    // Not a git checkout (or git is absent) — the file is still written, which
+    // is all a non-release run needs.
+    console.error('server.json written but not staged (git unavailable)');
+  }
 }
