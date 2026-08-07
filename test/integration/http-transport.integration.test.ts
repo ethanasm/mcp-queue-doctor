@@ -8,6 +8,7 @@ import { createReadOnlyDb } from '../../src/db/pool.js';
 import type { ReadOnlyDb } from '../../src/db/readonly.js';
 import { collectSnapshot, diagnose } from '../../src/diagnose/engine.js';
 import { PgBossAdapter } from '../../src/pgboss/adapter.js';
+import { installPgBossSchema } from './pgboss-fixture.js';
 
 /**
  * The HTTP transport against a real Postgres, through a stand-in for the
@@ -28,6 +29,13 @@ import { PgBossAdapter } from '../../src/pgboss/adapter.js';
  */
 const DATABASE_URL = process.env['QUEUE_DOCTOR_TEST_DATABASE_URL'];
 const TOKEN = 'x'.repeat(64);
+/**
+ * The suite installs the schema it reads. Pointing the adapter at a default
+ * `pgboss` this file never created passed only where an earlier run had left
+ * one behind — green on a long-lived developer database, red on CI's fresh one
+ * from the day it landed.
+ */
+const SCHEMA = 'qd_it_http';
 
 const describeIfConfigured = DATABASE_URL === undefined ? describe.skip : describe;
 
@@ -80,6 +88,8 @@ describeIfConfigured('HTTP SQL transport (integration)', () => {
   const seen: Array<{ query: string; params: unknown }> = [];
 
   beforeAll(async () => {
+    await installPgBossSchema({ alias: 'pgboss12', schema: SCHEMA, databaseUrl: DATABASE_URL! });
+
     const { Pool } = (await import('pg')).default;
     const pool = new Pool({ connectionString: DATABASE_URL, max: 4 });
 
@@ -157,7 +167,7 @@ describeIfConfigured('HTTP SQL transport (integration)', () => {
         QUEUE_DOCTOR_LOG_LEVEL: 'silent',
       }),
     );
-  }, 60_000);
+  }, 180_000);
 
   afterAll(async () => {
     await db.close();
@@ -165,7 +175,7 @@ describeIfConfigured('HTTP SQL transport (integration)', () => {
   });
 
   it('runs a full diagnose through the endpoint', async () => {
-    const adapter = new PgBossAdapter(db, 'pgboss');
+    const adapter = new PgBossAdapter(db, SCHEMA);
 
     const snapshot = await collectSnapshot(adapter, {
       windowSeconds: 86_400,
@@ -174,6 +184,9 @@ describeIfConfigured('HTTP SQL transport (integration)', () => {
     const { findings } = diagnose(snapshot);
 
     expect(snapshot.probe.backend).toBe('pg-boss');
+    // A schema the transport could not read would still satisfy the
+    // assertions below, so state plainly that it read a real one.
+    expect(snapshot.probe.supported).toBe(true);
     expect(Array.isArray(findings)).toBe(true);
     // The point of the suite: every query the engine needs, over HTTP, none
     // refused by the endpoint's guards.

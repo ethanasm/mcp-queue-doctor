@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-explicit-any -- pg-boss is loaded through a computed specifier so several major versions can be installed side by side; TypeScript cannot type a dynamic import. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { PgBossAdapter } from '../../src/pgboss/adapter.js';
@@ -7,6 +6,7 @@ import { createReadOnlyDb } from '../../src/db/pool.js';
 import type { ReadOnlyDb } from '../../src/db/readonly.js';
 import { DEFAULT_THRESHOLDS } from '../../src/diagnose/types.js';
 import { collectSnapshot, diagnose } from '../../src/diagnose/engine.js';
+import { installPgBossSchema } from './pgboss-fixture.js';
 
 /**
  * The claim these tests exist to keep honest.
@@ -22,15 +22,6 @@ import { collectSnapshot, diagnose } from '../../src/diagnose/engine.js';
  * v11 and v10 had been matching no dialect at all.
  */
 const DATABASE_URL = process.env['QUEUE_DOCTOR_TEST_DATABASE_URL'];
-
-interface BossLike {
-  start(): Promise<unknown>;
-  stop(options?: { graceful?: boolean }): Promise<unknown>;
-  on(event: string, listener: (err: unknown) => void): void;
-  createQueue?(name: string): Promise<unknown>;
-  schedule?(name: string, cron: string, data?: unknown, options?: unknown): Promise<unknown>;
-  send?(name: string, data?: unknown): Promise<unknown>;
-}
 
 interface VersionUnderTest {
   /** npm alias the version is installed under. */
@@ -48,47 +39,6 @@ const VERSIONS: readonly VersionUnderTest[] = [
   { alias: 'pgboss12', schema: 'qd_it_v12', expectedDialect: 'pgboss-v11plus', expectedSupported: true },
 ];
 
-/** pg-boss moved from a default export to a named one; accept either. */
-function resolveConstructor(mod: any): new (options: Record<string, unknown>) => BossLike {
-  const candidate = typeof mod === 'function' ? mod : (mod.PgBoss ?? mod.default);
-  if (typeof candidate !== 'function') {
-    throw new Error('Could not find a pg-boss constructor on the imported module');
-  }
-  return candidate as new (options: Record<string, unknown>) => BossLike;
-}
-
-async function installSchema(alias: string, schema: string): Promise<string> {
-  // A computed specifier keeps TypeScript from trying to resolve the alias.
-  const specifier: string = alias;
-  const mod = await import(specifier);
-  const PgBoss = resolveConstructor(mod);
-  const pkg = await import(`${specifier}/package.json`, { with: { type: 'json' } });
-  const version: string = pkg.default.version;
-
-  const boss = new PgBoss({
-    connectionString: DATABASE_URL,
-    schema,
-    // Migrations only; nothing here needs a running scheduler or supervisor.
-    schedule: false,
-    supervise: false,
-  });
-  boss.on('error', () => {
-    /* migration-time noise is not the subject of these tests */
-  });
-  await boss.start();
-  if (typeof boss.createQueue === 'function') {
-    await boss.createQueue('it/alpha');
-  }
-  if (typeof boss.send === 'function') {
-    await boss.send('it/alpha', { hello: 'world' });
-  }
-  if (typeof boss.schedule === 'function') {
-    await boss.schedule('it/alpha', '0 3 * * *', {}, { tz: 'UTC' });
-  }
-  await boss.stop({ graceful: false });
-  return version;
-}
-
 const describeIfConfigured = DATABASE_URL === undefined ? describe.skip : describe;
 
 describeIfConfigured('pg-boss versions (integration)', () => {
@@ -97,7 +47,14 @@ describeIfConfigured('pg-boss versions (integration)', () => {
 
   beforeAll(async () => {
     for (const version of VERSIONS) {
-      installed.set(version.alias, await installSchema(version.alias, version.schema));
+      installed.set(
+        version.alias,
+        await installPgBossSchema({
+          alias: version.alias,
+          schema: version.schema,
+          databaseUrl: DATABASE_URL!,
+        }),
+      );
     }
   }, 180_000);
 
