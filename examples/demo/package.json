@@ -3,13 +3,16 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Manufactures a broken pg-boss instance so mcp-queue-doctor has something to diagnose.",
+  "description": "Manufactures broken pg-boss and graphile-worker instances so mcp-queue-doctor has something to diagnose.",
   "scripts": {
     "chaos": "node chaos.mjs",
-    "reset": "node chaos.mjs --reset"
+    "reset": "node chaos.mjs --reset",
+    "chaos:graphile": "node chaos-graphile.mjs",
+    "reset:graphile": "node chaos-graphile.mjs --reset"
   },
   "dependencies": {
     "pg": "^8.16.0",
-    "pg-boss": "^12.27.0"
+    "pg-boss": "^12.27.0",
+    "graphile-worker": "^0.16.6"
   }
 }

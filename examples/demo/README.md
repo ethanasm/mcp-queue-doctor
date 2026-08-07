@@ -4,7 +4,9 @@ Spins up a throwaway Postgres, installs pg-boss into it, and manufactures seven
 failures — each shaped like a real incident — so you can point an MCP client at
 it and ask what is wrong.
 
-Takes about a minute.
+Takes about a minute. There is a **second backend** below whose whole purpose is
+the contrast: the same rules against graphile-worker, where four of them go
+quiet on purpose.
 
 ## Run it
 
@@ -52,11 +54,71 @@ And ask:
 useless as one that flags nothing, so the demo includes a queue that is simply
 fine.
 
+## The same rules against a different backend
+
+graphile-worker installs into the same throwaway database, under its own
+schema, so both backends coexist and you can compare answers directly:
+
+```bash
+npm run chaos:graphile
+```
+
+Point a second MCP server at it — same database URL, different backend:
+
+```json
+{
+  "mcpServers": {
+    "queue-doctor-graphile": {
+      "command": "npx",
+      "args": ["-y", "mcp-queue-doctor"],
+      "env": {
+        "QUEUE_DOCTOR_DATABASE_URL": "postgres://demo:demo@127.0.0.1:55432/demo",
+        "QUEUE_DOCTOR_BACKEND": "graphile"
+      }
+    }
+  }
+}
+```
+
+| Queue | Scenario | Rule it should trip |
+|:---|:---|:---|
+| `demo/corpus-fill` | 60 failures, 100% HTTP 429 | `retry-storm` |
+| `demo/image-resize` | 3 jobs locked 5h ago | `stuck-jobs` |
+| `demo/email` | ordinary queued work | nothing — the control |
+
+**Two rules, not seven — and that is the point.** graphile-worker deletes a job
+when it succeeds, has no per-job expiry, no worker heartbeats, and keeps its
+cron expressions in a config file rather than the database. So
+`expiry-overrun`, `missed-schedule`, `duplicate-registration` and
+`retention-window` have nothing to work with.
+
+They stay **silent** rather than reporting zero. "0 missed schedules" reads like
+an all-clear when the truth is "this backend cannot tell you" — so instead each
+backend declares what it can answer, and `server_info` reports it:
+
+```
+capabilities: retainsFinishedJobs=false jobExpiry=false heartbeats=false
+              schedules=false queueConfig=false firingHistory=false
+
+limitations:
+  - graphile-worker deletes a job when it succeeds, so completion counts and
+    the retention-window check do not apply …
+  - There are no worker heartbeats, so a stuck job can only be judged by how
+    long it has been locked.
+  …
+```
+
+Notice the difference inside a rule that *does* fire on both: on pg-boss the
+stuck-job finding says the worker stopped checking in three hours ago; here it
+can only say the job has been locked for five, because there is no heartbeat to
+read. Same rule, honestly narrower answer.
+
 ## Reset
 
 ```bash
-npm run reset        # clear the job rows, keep the queues
-docker compose down  # throw the whole thing away (data is in tmpfs)
+npm run reset           # clear the pg-boss job rows, keep the queues
+npm run reset:graphile  # drop the graphile schema (leaves pg-boss alone)
+docker compose down     # throw the whole thing away (data is in tmpfs)
 ```
 
 ## Notes
@@ -70,3 +132,7 @@ docker compose down  # throw the whole thing away (data is in tmpfs)
   otherwise ordinary — mcp-queue-doctor reads them through exactly the same
   queries it would use against your production database.
 - Override the host port with `DEMO_PG_PORT` if 55432 is taken.
+- `chaos-graphile.mjs` drops and recreates its schema on every run, so
+  re-running never stacks fixtures on the previous run's. It only ever touches
+  the `graphile_worker` schema — the pg-boss demo in the same database is left
+  alone.

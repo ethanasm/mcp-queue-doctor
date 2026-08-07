@@ -58,7 +58,10 @@ npm install -g mcp-queue-doctor
 Then ask: *"Is anything wrong with my job queue?"*
 
 **Want to see it work first?** [`examples/demo`](examples/demo) spins up a
-throwaway Postgres and manufactures seven failures in about a minute.
+throwaway Postgres and manufactures seven failures in about a minute. It also
+plants a graphile-worker instance in the same database, where four of the seven
+rules go deliberately silent — the clearest way to see what capability
+declaration actually buys you.
 
 ## Connecting it
 
