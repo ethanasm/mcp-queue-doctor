@@ -365,6 +365,23 @@ leaves the default in place is the failure this prevents. `server_info` reports
 the effective values and which ones you set, so you can confirm an override
 took.
 
+## Publishing to the MCP registry
+
+`server.json` is the registry manifest. Its version and the npm version it
+points at are both synced by `npm version` (see `scripts/sync-version.mjs`), and
+a test fails if they drift — a registry entry naming a version that is not on
+npm sends clients to a 404, which is worse than a stale entry.
+
+Ownership is proved by the `mcpName` field in the **published** `package.json`,
+so npm must be published first:
+
+```bash
+npm version patch          # syncs src/version.ts and server.json
+npm publish                # the registry reads mcpName off this
+mcp-publisher login github # device auth as the io.github.<user> namespace owner
+mcp-publisher publish
+```
+
 ## What this is not
 
 - **Not a queue browser.** To page through jobs, `psql` is better.

@@ -24,3 +24,39 @@ describe('version', () => {
     expect(SERVER_NAME).toBe(pkg.name);
   });
 });
+
+/**
+ * The MCP registry hosts metadata, not artifacts: its entry points at a
+ * specific npm version. If server.json drifts ahead of what is published, the
+ * registry sends clients to a version that does not exist — worse than a stale
+ * entry, because it fails at install rather than merely being old.
+ * `npm version` syncs it; this makes sure nothing un-syncs it.
+ */
+describe('registry manifest', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+    name: string;
+    version: string;
+    mcpName?: string;
+  };
+  const manifest = JSON.parse(readFileSync(new URL('../server.json', import.meta.url), 'utf8')) as {
+    name: string;
+    version: string;
+    packages: { registryType: string; identifier: string; version: string }[];
+  };
+
+  it('declares the same version as the package', () => {
+    expect(manifest.version).toBe(pkg.version);
+  });
+
+  it('points at the npm version that will actually exist', () => {
+    const npm = manifest.packages.find((p) => p.registryType === 'npm');
+    expect(npm?.identifier).toBe(pkg.name);
+    expect(npm?.version).toBe(pkg.version);
+  });
+
+  it('matches the mcpName the registry reads off npm to prove ownership', () => {
+    // Ownership is checked against the *published* manifest, so these two
+    // disagreeing means the registry publish is rejected.
+    expect(pkg.mcpName).toBe(manifest.name);
+  });
+});

@@ -8,7 +8,7 @@
  * what this removes: npm runs the `version` lifecycle script after bumping
  * package.json and before committing, so `npm version` updates both.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -29,3 +29,17 @@ if (updated === source && !source.includes(`'${version}'`)) {
 
 writeFileSync(versionFile, updated);
 console.error(`SERVER_VERSION synced to ${version}`);
+
+// The registry manifest is optional in the sense that the package works
+// without it, so a missing file is not an error — but a present one must not
+// go stale.
+const registryFile = join(root, 'server.json');
+if (existsSync(registryFile)) {
+  const manifest = JSON.parse(readFileSync(registryFile, 'utf8'));
+  manifest.version = version;
+  for (const pkg of manifest.packages ?? []) {
+    if (pkg.registryType === 'npm') pkg.version = version;
+  }
+  writeFileSync(registryFile, `${JSON.stringify(manifest, null, 2)}\n`);
+  console.error(`server.json synced to ${version}`);
+}
