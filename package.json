@@ -1,6 +1,6 @@
 {
   "name": "mcp-queue-doctor",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "mcpName": "io.github.ethanasm/mcp-queue-doctor",
   "description": "MCP server that diagnoses pg-boss job queues — evidence-backed findings for retry storms, stuck jobs, missed schedules and expiry overruns, each with the safest recovery action.",
   "license": "MIT",

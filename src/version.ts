@@ -7,4 +7,4 @@
  * scripts/sync-version.mjs, and a unit test fails if the two ever diverge.
  */
 export const SERVER_NAME = 'mcp-queue-doctor';
-export const SERVER_VERSION = '0.2.1';
+export const SERVER_VERSION = '0.2.2';
