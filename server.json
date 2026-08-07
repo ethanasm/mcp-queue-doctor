@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.ethanasm/mcp-queue-doctor",
-  "description": "Diagnoses Postgres job queues (pg-boss, graphile-worker) — retry storms, stuck workers, missed schedules, expiry overruns — with evidence and recovery steps.",
+  "description": "Diagnoses pg-boss and graphile-worker job queues: retry storms, stuck workers, missed schedules.",
   "repository": {
     "url": "https://github.com/ethanasm/mcp-queue-doctor",
     "source": "github"
