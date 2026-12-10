@@ -49,13 +49,15 @@
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/ext-tasks": "^0.2.3",
+    "@modelcontextprotocol/server": "^2.5.0",
     "cron-parser": "^5.7.0",
     "pg": "^8.22.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.5.0",
     "@types/node": "^26.1.2",
     "@types/pg": "^8.20.4",
     "eslint": "^10.8.0",

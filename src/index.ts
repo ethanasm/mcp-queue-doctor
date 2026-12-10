@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 
 import { ConfigError, loadConfig } from './config.js';
 import { createReadOnlyDb } from './db/pool.js';
@@ -9,7 +9,7 @@ import { createAdapter } from './queue/factory.js';
 import { buildServer } from './server.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
-async function main(): Promise<void> {
+function main(): void {
   let config;
   try {
     config = loadConfig();
@@ -29,7 +29,16 @@ async function main(): Promise<void> {
   const db = createReadOnlyDb(config);
   const adapter = createAdapter(db, config);
   const logProvider = createLogProvider(config, logger);
-  const server = buildServer({ adapter, config, logger, logProvider });
+
+  // serveStdio owns the protocol-era decision: the opening message pins the
+  // connection to the 2026-07-28 revision (per-request `_meta`, no handshake)
+  // or to the 2025 family (`initialize`), and the factory builds the one server
+  // that connection keeps. Hand-wiring `server.connect(new StdioServerTransport())`
+  // would serve 2025 clients only.
+  const stdio = serveStdio(() => buildServer({ adapter, config, logger, logProvider }), {
+    onerror: (err) =>
+      logger.warn('MCP transport error', { event: 'server.transport_error', err: serializeError(err) }),
+  });
 
   let shuttingDown = false;
   const shutdown = async (signal: string): Promise<void> => {
@@ -37,7 +46,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info('Shutting down', { event: 'server.shutdown', signal });
     try {
-      await server.close();
+      await stdio.close();
     } catch (err) {
       logger.warn('Error closing MCP server', {
         event: 'server.shutdown.failed',
@@ -58,8 +67,6 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => void shutdown('SIGINT'));
   process.on('SIGTERM', () => void shutdown('SIGTERM'));
 
-  await server.connect(new StdioServerTransport());
-
   // Note the destination: stderr. stdout belongs to the JSON-RPC stream.
   logger.info('Ready', {
     event: 'server.ready',
@@ -75,9 +82,11 @@ async function main(): Promise<void> {
   });
 }
 
-main().catch((err: unknown) => {
+try {
+  main();
+} catch (err: unknown) {
   process.stderr.write(
     `${SERVER_NAME} crashed: ${JSON.stringify(serializeError(err), null, 2)}\n`,
   );
   process.exit(1);
-});
+}

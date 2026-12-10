@@ -1,9 +1,11 @@
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/server';
 
 import type { QueueDoctorConfig } from './config.js';
 import type { Logger } from './logger.js';
 import type { LogProvider } from './logs/types.js';
 import type { QueueAdapter } from './queue/types.js';
+import { createTasksExtension } from './tasks/extension.js';
+import type { TaskStore } from './tasks/store.js';
 import { registerTools } from './tools/index.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
@@ -12,7 +14,16 @@ export interface BuildServerDeps {
   readonly config: QueueDoctorConfig;
   readonly logger: Logger;
   readonly logProvider: LogProvider;
+  /** Task state for task-backed tool calls; tests inject one to control time. */
+  readonly taskStore?: TaskStore;
 }
+
+/**
+ * Tools that run as a Task (`io.modelcontextprotocol/tasks`) when the client
+ * opts in. `diagnose` is the one worth polling: it fans out into every query
+ * the catalog needs. The rest are single queries and stay synchronous.
+ */
+export const TASK_TOOLS: readonly string[] = ['diagnose'];
 
 /**
  * Assemble the MCP server. Kept free of I/O and of transport concerns so tests
@@ -28,6 +39,9 @@ export function buildServer(deps: BuildServerDeps): McpServer {
         'were drawn from and recommend recovery actions, but this server never mutates a queue. ' +
         'Start with `diagnose` to ask what is wrong; use the individual tools to drill into a ' +
         'specific queue or job; call `server_info` if any result looks wrong or empty.',
+      extensions: [
+        createTasksExtension({ tools: TASK_TOOLS, logger: deps.logger, store: deps.taskStore }),
+      ],
     },
   );
 
