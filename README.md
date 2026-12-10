@@ -146,6 +146,9 @@ credentials never leave your machine.
 | `job_detail` | One job's full record: state, timings, retries, payload, output |
 | `server_info` | Connectivity, detected schema, matched dialect, and reduced capabilities |
 
+With `--allow-writes`, three more are registered: `retry_job`, `cancel_job` and
+`pause_queue`. See [Write tools (opt-in)](#write-tools-opt-in).
+
 Schedule expectations are derived from pg-boss's own `schedule` table by parsing
 each cron expression, so **the common case needs no configuration**. The health
 check this was extracted from carried a hand-maintained list of expected jobs
@@ -304,7 +307,7 @@ loudly rather than running unverified SQL.
 
 Every query runs inside a `BEGIN READ ONLY` transaction with a
 `statement_timeout` and a row cap, and is always rolled back. Recovery actions
-are *recommended*, with exact commands — never executed. A confused agent cannot
+are *recommended*, with exact commands, and never executed in this mode. A confused agent cannot
 purge your queue, because the database itself refuses the write.
 
 Three independent guarantees, because the failure being guarded against is
@@ -517,7 +520,9 @@ mcp-publisher publish
 - [x] A second adapter (graphile-worker)
 - [x] Opt-in write tools (`retry_job`, `cancel_job`) behind an explicit flag
 - [x] An on-call triage agent that proposes fixes and waits for approval
-- [ ] Configurable rule thresholds
+- [x] Configurable rule thresholds
+- [x] MCP 2026-07-28, with `diagnose` as a Task
+- [x] A diagnosis eval against an agent with raw SQL
 
 ## Development
 
