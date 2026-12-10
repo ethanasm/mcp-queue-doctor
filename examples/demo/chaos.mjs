@@ -35,10 +35,17 @@ const QUEUES = {
   email: 'demo/email',
 };
 
+/**
+ * Planted only with `--recovered`, so the default demo (and the diagnosis eval
+ * built on it) keeps its seven findings.
+ */
+const RECOVERED_QUEUE = 'demo/thumbnails';
+
 const client = new pg.Client({ connectionString: CONNECTION });
 
 async function main() {
   const reset = process.argv.includes('--reset');
+  const recovered = process.argv.includes('--recovered');
 
   const boss = new PgBoss({ connectionString: CONNECTION, schedule: false, supervise: false });
   boss.on('error', (err) => console.error('[pg-boss]', err.message));
@@ -56,6 +63,14 @@ async function main() {
 
   for (const queue of Object.values(QUEUES)) {
     await boss.createQueue(queue);
+  }
+  if (recovered) {
+    await boss.createQueue(RECOVERED_QUEUE);
+  } else if ((await boss.getQueue(RECOVERED_QUEUE)) !== null) {
+    // Left over from an earlier --recovered run. An empty, freshly registered
+    // queue is not a finding today, but the default demo should not depend on
+    // a threshold to stay at seven.
+    await boss.deleteQueue(RECOVERED_QUEUE);
   }
   await boss.schedule(QUEUES.nightlyReport, '0 3 * * *', {}, { tz: 'America/New_York' });
   await boss.schedule(QUEUES.cleanup, '0 * * * *', {}, { tz: 'UTC' });
@@ -77,8 +92,9 @@ async function main() {
   await retentionConfusion();
   await deadQueue();
   await healthyTraffic();
+  if (recovered) await recoveredStorm();
 
-  await report();
+  await report(recovered);
 
   await boss.stop({ graceful: false });
   await client.end();
@@ -294,6 +310,44 @@ async function deadQueue() {
   );
 }
 
+/**
+ * Optional scenario — a storm that is over.
+ *
+ * The same retry-storm shape as corpus-fill, but the cause was transient: the
+ * thumbnail service returned 503 for two minutes during a deploy three hours
+ * ago, every job in that window used up its retries, and the queue has been
+ * completing normally ever since. Unlike the 429 storm, nothing is still
+ * broken, so retrying the stranded jobs is the right call. It exists so the
+ * triage agent's approve-and-execute path has a case where a write is
+ * warranted; the seven default scenarios all call for a person, not a write.
+ */
+async function recoveredStorm() {
+  const outage = Date.now() - 3 * HOUR;
+  for (let i = 0; i < 60; i++) {
+    const at = outage + Math.floor(i / 30) * MINUTE + (i % 30) * 2 * SECOND;
+    await insertJob({
+      queue: RECOVERED_QUEUE,
+      state: 'failed',
+      createdAt: at - 2 * SECOND,
+      startedAt: at - SECOND,
+      completedAt: at,
+      retryCount: 2,
+      output: { message: 'HTTP 503 Service Unavailable from thumbs.example.com' },
+    });
+  }
+  // Recovery: steady successful traffic from ten minutes after the outage on.
+  for (let i = 0; i < 40; i++) {
+    const at = outage + 10 * MINUTE + i * 4 * MINUTE;
+    await insertJob({
+      queue: RECOVERED_QUEUE,
+      state: 'completed',
+      createdAt: at,
+      startedAt: at + SECOND,
+      completedAt: at + 2 * SECOND,
+    });
+  }
+}
+
 /** A queue that is simply fine, so the report is not uniformly red. */
 async function healthyTraffic() {
   const now = Date.now();
@@ -309,7 +363,7 @@ async function healthyTraffic() {
   }
 }
 
-async function report() {
+async function report(recovered) {
   const { rows } = await client.query(
     `select name, state::text as state, count(*)::int as count
        from pgboss.job group by 1, 2 order by 1, 2`,
@@ -326,6 +380,9 @@ async function report() {
   console.log('  demo/cleanup        duplicate cron registration (double firing)');
   console.log('  demo/webhooks       retention-window confusion (stale failures)');
   console.log('  demo/legacy-export  dead queue (registered 45d ago, never used)');
+  if (recovered) {
+    console.log('  demo/thumbnails     retry storm that is over (503 during a deploy, healthy since)');
+  }
   console.log('  demo/email          healthy\n');
   console.log('Now ask your MCP client: "what is wrong with my job queue?"');
 }

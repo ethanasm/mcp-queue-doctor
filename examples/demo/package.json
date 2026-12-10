@@ -6,6 +6,7 @@
   "description": "Manufactures broken pg-boss and graphile-worker instances so mcp-queue-doctor has something to diagnose.",
   "scripts": {
     "chaos": "node chaos.mjs",
+    "chaos:recovered": "node chaos.mjs --recovered",
     "reset": "node chaos.mjs --reset",
     "chaos:graphile": "node chaos-graphile.mjs",
     "reset:graphile": "node chaos-graphile.mjs --reset"

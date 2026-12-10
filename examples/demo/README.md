@@ -54,6 +54,27 @@ And ask:
 useless as one that flags nothing, so the demo includes a queue that is simply
 fine.
 
+## A storm that is over
+
+None of the seven scenarios above is fixed by writing to the queue: each needs a
+person to change code, config or infrastructure. To see the
+[triage agent](../../agent) take the approve-and-execute path, seed one more:
+
+```bash
+npm run chaos:recovered
+```
+
+| Queue | Scenario | Rule it should trip |
+|:---|:---|:---|
+| `demo/thumbnails` | 60 failures with HTTP 503 in two minutes, three hours ago, then 40 successes since | `retry-storm` (warning) |
+
+It is the same rule as `demo/corpus-fill`, with the opposite answer: the 429
+storm's daily quota is still exhausted, so retrying feeds it, while the 503s
+came from a deploy that ended hours ago and the queue has completed work
+since. Retrying the stranded jobs is now the fix, ideally a small sample first.
+A plain `npm run chaos` removes the queue again, so the default demo stays at
+seven.
+
 ## The same rules against a different backend
 
 graphile-worker installs into the same throwaway database, under its own
