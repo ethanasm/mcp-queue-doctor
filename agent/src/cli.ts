@@ -8,6 +8,7 @@ import { userInfo } from 'node:os';
 import { SqliteSaver } from '@langchain/langgraph-checkpoint-sqlite';
 
 import { ClaudeAnalyst } from './analyst.js';
+import { ClaudeCodeAnalyst } from './claude-code-analyst.js';
 import { loadAgentConfig } from './config.js';
 import { McpQueueTools } from './mcp.js';
 import { formatApproval } from './report.js';
@@ -57,7 +58,16 @@ async function main(): Promise<void> {
   const queue = await McpQueueTools.connect(config.server);
   const agent = new TriageAgent({
     queue,
-    analyst: new ClaudeAnalyst({ model: config.model, effort: config.effort, maxTurns: config.maxTurns }),
+    analyst:
+      config.analyst === 'claude-code'
+        ? new ClaudeCodeAnalyst({
+            bin: config.claudeBin,
+            model: config.model,
+            effort: config.effort,
+            maxToolCalls: config.maxTurns * 3,
+            readServer: config.readServer,
+          })
+        : new ClaudeAnalyst({ model: config.model, effort: config.effort, maxTurns: config.maxTurns }),
     checkpointer,
     stateDir: config.stateDir,
     minSeverity: config.minSeverity,

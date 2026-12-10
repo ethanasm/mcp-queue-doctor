@@ -7,8 +7,14 @@ import type { Severity } from './types.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
+export type AnalystBackend = 'api' | 'claude-code';
+
 export interface AgentConfig {
   readonly server: ServerLaunch;
+  /** The same server without write access: what the Claude Code analyst is given. */
+  readonly readServer: ServerLaunch;
+  readonly analyst: AnalystBackend;
+  readonly claudeBin: string;
   readonly writesEnabled: boolean;
   readonly stateDir: string;
   readonly model: string;
@@ -20,6 +26,7 @@ export interface AgentConfig {
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
 const SEVERITIES = ['info', 'warning', 'critical'] as const;
+const ANALYSTS = ['api', 'claude-code'] as const;
 
 /**
  * The agent configures mcp-queue-doctor the same way any MCP client does:
@@ -66,12 +73,19 @@ export function loadAgentConfig(env: NodeJS.ProcessEnv = process.env): AgentConf
   }
   serverEnv['QUEUE_DOCTOR_LOG_LEVEL'] ??= 'warn';
 
+  const readEnv = { ...serverEnv };
+  delete readEnv['QUEUE_DOCTOR_WRITE_DATABASE_URL'];
+  delete readEnv['QUEUE_DOCTOR_ALLOW_WRITES'];
+
   const config: AgentConfig = {
     server: {
       command: process.execPath,
       args: writesEnabled ? [serverEntry, '--allow-writes'] : [serverEntry],
       env: serverEnv,
     },
+    readServer: { command: process.execPath, args: [serverEntry], env: readEnv },
+    analyst: pick('TRIAGE_ANALYST', ANALYSTS, 'api'),
+    claudeBin: env['TRIAGE_CLAUDE_BIN']?.trim() || 'claude',
     writesEnabled,
     stateDir: resolve(env['TRIAGE_STATE_DIR'] ?? '.triage'),
     model: env['TRIAGE_MODEL']?.trim() || 'claude-opus-5-5',

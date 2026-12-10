@@ -16,7 +16,7 @@ You are given one finding from the diagnosis engine. Investigate it with the rea
 
 What you can recommend:
 - "retry_job": give specific failed jobs one more attempt.
-- "cancel_job": stop specific pending jobs from running (on graphile-worker this marks them permanently failed).
+- "cancel_job": stop specific unfinished jobs from running. On pg-boss that is jobs in created, retry or active state (an active job is marked cancelled, but a worker still running it is not stopped). On graphile-worker it marks unlocked jobs permanently failed.
 - "none": no queue write. This is often the right answer.
 Pausing a queue is not available on either backend, so never recommend it; if stopping work is what is needed, say so as a human step.
 
@@ -36,7 +36,7 @@ Be efficient: a few targeted tool calls are better than many. When you are done,
 - proposal.rationale: why this action, and why not the obvious alternatives.
 - proposal.risks: what could go wrong if a human approves it.`;
 
-const ANALYSIS_SCHEMA = {
+export const ANALYSIS_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['assessment', 'humanSteps', 'proposal'],
@@ -58,7 +58,7 @@ const ANALYSIS_SCHEMA = {
   },
 } as const;
 
-const AnalysisOutput = z.object({
+export const AnalysisOutput = z.object({
   assessment: z.string(),
   humanSteps: z.array(z.string()),
   proposal: z.object({
@@ -95,6 +95,34 @@ export function extractJobIds(text: string): string[] {
   return [...ids];
 }
 
+export function findingPrompt(finding: Finding, now: Date = new Date()): string {
+  return (
+    `Current time: ${now.toISOString()} (UTC; job timestamps are UTC too).\n\n` +
+    `Finding to triage:\n\n${JSON.stringify(finding, null, 2)}\n\nInvestigate it and recommend what to do.`
+  );
+}
+
+/** Map the model's structured answer onto an Analysis. Shared by both analyst backends. */
+export function toAnalysis(
+  output: z.infer<typeof AnalysisOutput>,
+  toolCalls: Analysis['toolCalls'],
+  evidence: Iterable<string>,
+): Analysis {
+  return {
+    assessment: output.assessment,
+    humanSteps: output.humanSteps,
+    proposal: {
+      action: output.proposal.action,
+      queue: output.proposal.queue === '' ? null : output.proposal.queue,
+      jobIds: output.proposal.jobIds,
+      rationale: output.proposal.rationale,
+      risks: output.proposal.risks,
+    },
+    toolCalls,
+    evidenceJobIds: [...evidence],
+  };
+}
+
 export interface ClaudeAnalystOptions {
   readonly model: string;
   readonly effort: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -125,9 +153,7 @@ export class ClaudeAnalyst implements Analyst {
     const messages: Anthropic.Beta.BetaMessageParam[] = [
       {
         role: 'user',
-        content:
-          `Finding to triage:\n\n${JSON.stringify(finding, null, 2)}\n\n` +
-          'Investigate it and recommend what to do.',
+        content: findingPrompt(finding),
       },
     ];
 
@@ -166,20 +192,7 @@ export class ClaudeAnalyst implements Analyst {
           .filter((block): block is Anthropic.Beta.BetaTextBlock => block.type === 'text')
           .map((block) => block.text)
           .join('');
-        const output = AnalysisOutput.parse(JSON.parse(text));
-        return {
-          assessment: output.assessment,
-          humanSteps: output.humanSteps,
-          proposal: {
-            action: output.proposal.action,
-            queue: output.proposal.queue === '' ? null : output.proposal.queue,
-            jobIds: output.proposal.jobIds,
-            rationale: output.proposal.rationale,
-            risks: output.proposal.risks,
-          },
-          toolCalls,
-          evidenceJobIds: [...evidence],
-        };
+        return toAnalysis(AnalysisOutput.parse(JSON.parse(text)), toolCalls, evidence);
       }
 
       if (turn > this.#options.maxTurns + 2) {
