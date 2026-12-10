@@ -18,13 +18,24 @@ export interface CollectOptions {
   readonly stuckAfterSeconds: number;
   /** Slack allowed before a cron counts as having missed its slot. */
   readonly scheduleGraceSeconds?: number;
-  /** Cap on the failed jobs sampled for duration analysis. */
+  /**
+   * Most recent failures sampled per queue for duration analysis. Per queue,
+   * not overall: a shared cap let a storm in one queue push every other queue's
+   * failures out of the sample, and expiry-overrun went blind to them.
+   */
   readonly failedJobSample?: number;
   /** Optional log backend. Omitted means no correlation is attempted. */
   readonly logProvider?: LogProvider;
   /** Cap on correlated log lines fetched per run. */
   readonly logSample?: number;
 }
+
+/**
+ * Bounds the whole per-queue sample, so a database with thousands of failing
+ * queues still returns a finite snapshot. Rows are small and never shown to the
+ * agent wholesale; findings quote at most a handful.
+ */
+const FAILED_JOB_SAMPLE_CEILING = 5_000;
 
 export const DEFAULT_COLLECT_OPTIONS: CollectOptions = {
   windowSeconds: 24 * 60 * 60,
@@ -58,7 +69,8 @@ export async function collectSnapshot(
     adapter.schedules(),
     adapter.failedJobs({
       windowSeconds: options.windowSeconds,
-      limit: options.failedJobSample ?? 200,
+      perQueueLimit: options.failedJobSample ?? 200,
+      limit: FAILED_JOB_SAMPLE_CEILING,
     }),
   ]);
 

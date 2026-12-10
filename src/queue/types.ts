@@ -215,6 +215,12 @@ export interface FailedJobsOptions {
   readonly windowSeconds: number;
   readonly queue?: string | undefined;
   readonly limit: number;
+  /**
+   * Keep at most this many of each queue's most recent failures. Without it the
+   * newest `limit` failures win across all queues, so one storm can crowd every
+   * other queue out of the sample.
+   */
+  readonly perQueueLimit?: number | undefined;
 }
 
 export interface StuckJobsOptions {

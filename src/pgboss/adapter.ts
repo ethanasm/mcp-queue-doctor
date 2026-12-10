@@ -218,23 +218,28 @@ export class PgBossAdapter implements QueueAdapter {
     const finishedAt = `coalesce(j.${refs.job('completedOn')}, j.${refs.job('createdOn')})`;
 
     const result = await this.#db.query<Record<string, unknown>>(
-      `select
-         j.${refs.job('id')}::text as id,
-         j.${refs.job('name')} as queue,
-         j.${refs.job('createdOn')} as created_at,
-         j.${refs.job('startedOn')} as started_at,
-         j.${refs.job('completedOn')} as failed_at,
-         j.${refs.job('retryCount')}::int as retry_count,
-         ${refs.has('retryLimit') ? `j.${refs.job('retryLimit')}::int` : 'null::int'} as retry_limit,
-         extract(epoch from (j.${refs.job('completedOn')} - j.${refs.job('startedOn')}))::int as duration_seconds,
-         ${this.#errorExpression(refs)} as error_message
-       from ${refs.jobTable} j
-       where j.${refs.job('state')}::text = 'failed'
-         and ${finishedAt} > now() - ${SECONDS('$1')}
-         and ($2::text is null or j.${refs.job('name')} = $2::text)
-       order by ${finishedAt} desc
+      `select * from (
+         select
+           j.${refs.job('id')}::text as id,
+           j.${refs.job('name')} as queue,
+           j.${refs.job('createdOn')} as created_at,
+           j.${refs.job('startedOn')} as started_at,
+           j.${refs.job('completedOn')} as failed_at,
+           j.${refs.job('retryCount')}::int as retry_count,
+           ${refs.has('retryLimit') ? `j.${refs.job('retryLimit')}::int` : 'null::int'} as retry_limit,
+           extract(epoch from (j.${refs.job('completedOn')} - j.${refs.job('startedOn')}))::int as duration_seconds,
+           ${this.#errorExpression(refs)} as error_message,
+           ${finishedAt} as finished_at,
+           row_number() over (partition by j.${refs.job('name')} order by ${finishedAt} desc) as queue_rank
+         from ${refs.jobTable} j
+         where j.${refs.job('state')}::text = 'failed'
+           and ${finishedAt} > now() - ${SECONDS('$1')}
+           and ($2::text is null or j.${refs.job('name')} = $2::text)
+       ) f
+       where $4::int is null or f.queue_rank <= $4::int
+       order by f.finished_at desc
        limit $3::int`,
-      [options.windowSeconds, options.queue ?? null, options.limit],
+      [options.windowSeconds, options.queue ?? null, options.limit, options.perQueueLimit ?? null],
       { maxRows: options.limit },
     );
 

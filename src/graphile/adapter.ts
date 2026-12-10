@@ -268,22 +268,26 @@ export class GraphileWorkerAdapter implements QueueAdapter {
     await this.#require();
 
     const result = await this.#db.query<Record<string, unknown>>(
-      `select
-         j.id::text as id,
-         j.task_identifier as queue,
-         j.created_at,
-         j.locked_at as started_at,
-         j.updated_at as failed_at,
-         j.attempts::int as retry_count,
-         j.max_attempts::int as retry_limit,
-         left(j.last_error, 500) as error_message
-       from ${this.#jobs} j
-       where j.locked_at is null and j.attempts >= j.max_attempts
-         and j.updated_at > now() - ${SECONDS('$1')}
-         and ($2::text is null or j.task_identifier = $2::text)
-       order by j.updated_at desc
+      `select * from (
+         select
+           j.id::text as id,
+           j.task_identifier as queue,
+           j.created_at,
+           j.locked_at as started_at,
+           j.updated_at as failed_at,
+           j.attempts::int as retry_count,
+           j.max_attempts::int as retry_limit,
+           left(j.last_error, 500) as error_message,
+           row_number() over (partition by j.task_identifier order by j.updated_at desc) as queue_rank
+         from ${this.#jobs} j
+         where j.locked_at is null and j.attempts >= j.max_attempts
+           and j.updated_at > now() - ${SECONDS('$1')}
+           and ($2::text is null or j.task_identifier = $2::text)
+       ) f
+       where $4::int is null or f.queue_rank <= $4::int
+       order by f.failed_at desc
        limit $3::int`,
-      [options.windowSeconds, options.queue ?? null, options.limit],
+      [options.windowSeconds, options.queue ?? null, options.limit, options.perQueueLimit ?? null],
       { maxRows: options.limit },
     );
 
