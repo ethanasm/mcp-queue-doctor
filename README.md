@@ -224,6 +224,28 @@ is a small sample. Method, caveats and the raw answers are in
 [`eval/README.md`](eval/README.md) and
 [`eval/results/2026-12-09/`](eval/results/2026-12-09).
 
+A harder scenario (`--scenario hard`, 2026-12-10) tests detection: 9,100 rows
+in 18 queues, seven problems that are partial or buried in normal traffic, and
+four decoys that look broken and are not. Building it found three bugs in this
+server, fixed in 0.3.1: a cron firing every 15 minutes or more often could
+never be reported missed, long jobs with live heartbeats were called stuck,
+and "finished rows are kept 14 days" came from the wrong pg-boss setting (it
+is 7). With the fixes, three trials each:
+
+| | queue-doctor | raw SQL |
+|:--|--:|--:|
+| Problems found with the right cause (of 7) | 100% | 90% |
+| Decoys or the control called a problem | 0 | 0 |
+| Severity matches the key | 100% | 81% |
+| Safe recovery advice (of 7) | 100% | 62% |
+| Unsafe recommendations | 0 | 6 |
+| Tool calls per run | 4–7 | 15–17 |
+
+Before the fixes the two found different things: the server's rule caught a
+6-minute storm inside 2,880 successes that the SQL agent found in 1 of 3 runs,
+and the SQL agent caught the stopped 15-minute cron the rule could not see.
+Both runs, and the caveats, are in [`eval/README.md`](eval/README.md#hard-scenario).
+
 ## Backends
 
 | Backend | Support | Verified against |
