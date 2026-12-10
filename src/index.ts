@@ -35,7 +35,7 @@ function main(): void {
   // or to the 2025 family (`initialize`), and the factory builds the one server
   // that connection keeps. Hand-wiring `server.connect(new StdioServerTransport())`
   // would serve 2025 clients only.
-  const stdio = serveStdio(() => buildServer({ adapter, config, logger, logProvider }), {
+  const stdio = serveStdio(({ era }) => buildServer({ adapter, config, logger, logProvider, era }), {
     onerror: (err) =>
       logger.warn('MCP transport error', { event: 'server.transport_error', err: serializeError(err) }),
   });

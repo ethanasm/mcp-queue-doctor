@@ -34,9 +34,14 @@ import { TaskStore, toCreateTaskResult, toWireTask, type TaskResult } from './st
  *
  * The design choice that keeps it small: a task-backed call runs the **same**
  * `tools/call` handler a synchronous call does (the middleware's `next`), just
- * without awaiting it before replying. So the result a client polls for is
- * byte-for-byte what it would have received synchronously, and the tool
- * itself has no idea it is running as a task.
+ * without awaiting it before replying. So the result a client polls for has
+ * the same content the synchronous call returns, and the tool itself has no
+ * idea it is running as a task. (The one field added on the way out is the
+ * `resultType` the SDK would have stamped on a synchronous 2026-07-28 reply.)
+ *
+ * Installed only on 2026-07-28 connections: `serveStdio` tells the factory
+ * which era it is building for, and a 2025-era connection never sees the
+ * extension, its capability, or a task handle, whatever `_meta` it sends.
  *
  * The fallback is the spec's own rule: a server MUST NOT return a task to a
  * client that did not declare the extension on that request. Anything that
@@ -80,10 +85,30 @@ function toolNameOf(request: JSONRPCRequest): string | undefined {
   return typeof name === 'string' ? name : undefined;
 }
 
-/** Normalise a handler's result into the JSON object a completed task carries. */
+/**
+ * Normalise a handler's result into the JSON object a completed task carries.
+ *
+ * `next` hands back the result *before* the SDK's wire encoding, which is
+ * where a synchronous 2026-07-28 reply gets its `resultType: "complete"`. A
+ * task's result is that same CallToolResult on the wire, and requesters
+ * validate it as one (the ext-tasks client rejects it without the
+ * discriminator), so it is stamped here.
+ */
 function toTaskResult(result: Result): TaskResult {
   const json = toJsonValue(result);
-  return json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as TaskResult) : {};
+  const body: TaskResult =
+    json !== null && typeof json === 'object' && !Array.isArray(json) ? (json as TaskResult) : {};
+  return { ...body, resultType: 'complete' };
+}
+
+/**
+ * Whether `tools/call` params are well-formed enough to start a task on.
+ * Malformed params are a protocol error, which belongs on the call itself
+ * (-32602 from the SDK), not deferred into a `failed` task.
+ */
+function wellFormedCall(request: JSONRPCRequest): boolean {
+  const args = (request.params as { arguments?: unknown } | undefined)?.arguments;
+  return args === undefined || (typeof args === 'object' && args !== null && !Array.isArray(args));
 }
 
 /**
@@ -120,7 +145,12 @@ export function createTasksExtension(options: TasksExtensionOptions): ServerExte
 
       ext.use('tools/call', async (request, ctx, next) => {
         const tool = toolNameOf(request);
-        if (tool === undefined || !taskTools.has(tool) || !clientDeclaredTasks(ctx)) {
+        if (
+          tool === undefined ||
+          !taskTools.has(tool) ||
+          !clientDeclaredTasks(ctx) ||
+          !wellFormedCall(request)
+        ) {
           return next(request, ctx);
         }
 
@@ -143,16 +173,19 @@ export function createTasksExtension(options: TasksExtensionOptions): ServerExte
           ...ctx,
           mcpReq: { ...ctx.mcpReq, signal: record.controller.signal },
         };
-        void next(request, taskCtx).then(
-          (result) => {
+        // One handler for both outcomes, so a throw while recording success
+        // (say, a result that will not serialise) still settles the task
+        // instead of escaping as an unhandled rejection.
+        void (async () => {
+          try {
+            const result = await next(request, taskCtx);
             store.complete(taskId, toTaskResult(result), `${tool} finished.`);
             logger.info('Task completed', { event: 'task.completed', tool, taskId });
-          },
-          (err: unknown) => {
+          } catch (err) {
             store.fail(taskId, toTaskError(err), `${tool} failed.`);
             logger.error('Task failed', { event: 'task.failed', tool, taskId, err: serializeError(err) });
-          },
-        );
+          }
+        })();
 
         return toCreateTaskResult(record);
       });

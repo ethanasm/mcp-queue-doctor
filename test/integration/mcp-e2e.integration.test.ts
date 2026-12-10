@@ -9,6 +9,7 @@ import {
   callTool,
   clientTasksExtension,
   isTaskHandle,
+  isWireCallToolResult,
   pollUntilSettled,
   type Era,
   type ToolCallAnswer,
@@ -124,6 +125,7 @@ describeIfDemo('MCP end to end over stdio against the demo database', () => {
     const settled = await pollUntilSettled(c, handle.taskId, { intervalMs: handle.pollIntervalMs ?? 100 });
     expect(settled.status).toBe('completed');
     if (settled.status !== 'completed') return;
+    expect(isWireCallToolResult(settled.result)).toBe(true);
     expect(ruleTypes(settled.result)).toEqual(PLANTED_RULES);
   });
 });

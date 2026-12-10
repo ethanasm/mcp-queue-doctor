@@ -1,5 +1,6 @@
 import { Client, type ClientExtension } from '@modelcontextprotocol/client';
 import {
+  CallToolResultV2Schema,
   CreateTaskResultV2Schema,
   DetailedTaskV2Schema,
   TASKS_EXTENSION_ID_V2,
@@ -35,8 +36,11 @@ export interface ConnectedClient {
   close(): Promise<void>;
 }
 
+/** Builds the server for one connection; `serveStdio` says which era it will serve. */
+export type ServerFactory = (ctx: { era: Era }) => McpServer;
+
 export async function connect(
-  factory: () => McpServer,
+  factory: ServerFactory,
   options: { era: Era; tasks: boolean },
 ): Promise<ConnectedClient> {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
@@ -69,9 +73,25 @@ export type ToolCallAnswer = z.infer<typeof ToolCallAnswerSchema>;
 export async function callTool(
   client: Client,
   name: string,
-  args: Record<string, unknown> = {},
+  args: unknown = {},
+  meta?: Record<string, unknown>,
 ): Promise<ToolCallAnswer> {
-  return client.request({ method: 'tools/call', params: { name, arguments: args } }, ToolCallAnswerSchema);
+  return client.request(
+    {
+      method: 'tools/call',
+      params: { name, arguments: args, ...(meta === undefined ? {} : { _meta: meta }) },
+    },
+    ToolCallAnswerSchema,
+  );
+}
+
+/**
+ * Whether a completed task's `result` is a valid 2026-07-28 CallToolResult, by
+ * the official ext-tasks schema: the check a real requester applies before
+ * handing the result to its caller.
+ */
+export function isWireCallToolResult(result: unknown): boolean {
+  return CallToolResultV2Schema.safeParse(result).success;
 }
 
 export function isTaskHandle(answer: ToolCallAnswer): answer is CreateTaskResultV2 {

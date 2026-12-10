@@ -16,6 +16,11 @@ export interface BuildServerDeps {
   readonly logProvider: LogProvider;
   /** Task state for task-backed tool calls; tests inject one to control time. */
   readonly taskStore?: TaskStore;
+  /**
+   * The protocol era this instance serves, as `serveStdio` reports it. Tasks
+   * exist only in 2026-07-28, so a `legacy` instance is built without them.
+   */
+  readonly era?: 'legacy' | 'modern';
 }
 
 /**
@@ -39,9 +44,10 @@ export function buildServer(deps: BuildServerDeps): McpServer {
         'were drawn from and recommend recovery actions, but this server never mutates a queue. ' +
         'Start with `diagnose` to ask what is wrong; use the individual tools to drill into a ' +
         'specific queue or job; call `server_info` if any result looks wrong or empty.',
-      extensions: [
-        createTasksExtension({ tools: TASK_TOOLS, logger: deps.logger, store: deps.taskStore }),
-      ],
+      extensions:
+        deps.era === 'legacy'
+          ? []
+          : [createTasksExtension({ tools: TASK_TOOLS, logger: deps.logger, store: deps.taskStore })],
     },
   );
 

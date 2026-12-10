@@ -13,10 +13,12 @@ import {
   connect,
   getTask,
   isTaskHandle,
+  isWireCallToolResult,
   pollUntilSettled,
   updateTask,
   type ConnectedClient,
   type Era,
+  type ServerFactory,
 } from './support/mcp.js';
 
 /**
@@ -180,13 +182,14 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
 const config = loadConfig({ QUEUE_DOCTOR_DATABASE_URL: 'postgres://unused/db' });
 const logger = createLogger('silent');
 
-function factory(adapter: QueueAdapter, taskStore?: TaskStore) {
-  return () =>
+function factory(adapter: QueueAdapter, taskStore?: TaskStore): ServerFactory {
+  return ({ era }) =>
     buildServer({
       adapter,
       config,
       logger,
       logProvider: new NullLogProvider(),
+      era,
       ...(taskStore === undefined ? {} : { taskStore }),
     });
 }
@@ -232,6 +235,8 @@ describe('diagnose as a task', () => {
     expect(settled.status).toBe('completed');
     if (settled.status !== 'completed') return;
     expect(settled.result['isError']).toBeUndefined();
+    expect(settled.result['resultType']).toBe('complete');
+    expect(isWireCallToolResult(settled.result)).toBe(true);
     expect(isDiagnosis(textOf(settled.result))).toBe(true);
   });
 
@@ -245,7 +250,7 @@ describe('diagnose as a task', () => {
     const syncClient = await open('modern', false);
     const sync = await callTool(syncClient, 'diagnose', { windowHours: 6 });
     expect(isTaskHandle(sync)).toBe(false);
-    expect(settled.status === 'completed' && textOf(settled.result)).toEqual(textOf(sync));
+    expect(settled.status === 'completed' && settled.result['content']).toEqual(sync['content']);
   });
 
   it.each<[string, Era, boolean]>([
@@ -257,6 +262,27 @@ describe('diagnose as a task', () => {
     const answer = await callTool(client, 'diagnose');
     expect(isTaskHandle(answer)).toBe(false);
     expect(isDiagnosis(textOf(answer))).toBe(true);
+  });
+
+  it('never installs the extension on a 2025-era connection, whatever _meta the client sends', async () => {
+    const client = await open('legacy', true);
+    expect(client.getServerCapabilities()?.extensions ?? {}).not.toHaveProperty([
+      'io.modelcontextprotocol/tasks',
+    ]);
+    const answer = await callTool(client, 'diagnose', {}, {
+      'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+      'io.modelcontextprotocol/clientCapabilities': {
+        extensions: { 'io.modelcontextprotocol/tasks': {} },
+      },
+    });
+    expect(isTaskHandle(answer)).toBe(false);
+  });
+
+  it('rejects malformed arguments on the call itself rather than in a failed task', async () => {
+    const client = await open('modern', true);
+    await expect(callTool(client, 'diagnose', ['not', 'an', 'object'])).rejects.toMatchObject({
+      code: -32602,
+    });
   });
 
   it('keeps every other tool synchronous even when the client opts in', async () => {
@@ -325,14 +351,22 @@ describe('diagnose as a task', () => {
   });
 
   it('falls back to a synchronous answer when the task store is full of running work', async () => {
+    // Hold only the first diagnosis open, so its slot is certainly still
+    // occupied when the second call arrives, however the calls interleave.
     const gate = deferred();
+    const adapter = fakeAdapter();
+    let probes = 0;
+    adapter.probeSchema = async () => {
+      if (++probes === 1) await gate.promise;
+      return schemaProbe();
+    };
     const store = new TaskStore({ maxTasks: 1 });
-    const client = await open('modern', true, fakeAdapter(gate.promise), store);
+    const client = await open('modern', true, adapter, store);
 
     const first = await callTool(client, 'diagnose');
     expect(isTaskHandle(first)).toBe(true);
-    const second = callTool(client, 'diagnose');
+    const second = await callTool(client, 'diagnose');
+    expect(isTaskHandle(second)).toBe(false);
     gate.resolve();
-    expect(isTaskHandle(await second)).toBe(false);
   });
 });
