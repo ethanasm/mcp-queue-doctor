@@ -248,6 +248,42 @@ describe('stuck-jobs', () => {
     expect(finding?.explanation).toMatch(/may simply be slow/);
   });
 
+  it('leaves out long-running jobs that are still heartbeating inside their expiry', () => {
+    const live = (activeSeconds: number) =>
+      stuckJob({
+        queue: 'ml/train',
+        activeSeconds,
+        expireSeconds: 12 * 3600,
+        heartbeatAgeSeconds: 20,
+        heartbeatSeconds: 60,
+      });
+    const allAlive = snapshot({
+      queues: [queueSummary({ queue: 'ml/train' })],
+      stuck: [live(3 * 3600), live(6 * 3600)],
+    });
+    expect(stuckJobsRule(allAlive, T)).toHaveLength(0);
+
+    const oneLost = snapshot({
+      queues: [queueSummary({ queue: 'ml/train' })],
+      stuck: [
+        live(3 * 3600),
+        live(6 * 3600),
+        stuckJob({
+          queue: 'ml/train',
+          activeSeconds: 4 * 3600,
+          expireSeconds: 12 * 3600,
+          heartbeatAgeSeconds: 2 * 3600,
+          heartbeatSeconds: 60,
+        }),
+      ],
+    });
+    const [finding] = stuckJobsRule(oneLost, T);
+    expect(finding?.severity).toBe('critical');
+    expect(finding?.title).toMatch(/^1 stuck job/);
+    expect(finding?.evidence).toMatchObject({ stuckCount: 1, liveLongRunning: 2, heartbeatAbandoned: 1 });
+    expect(finding?.explanation).toMatch(/other 2 long-running job\(s\).*not part of this finding/);
+  });
+
   it('puts the destructive step last and marks it dangerous', () => {
     const abandoned = snapshot({
       queues: [queueSummary({ queue: 'media/resize' })],
@@ -413,7 +449,7 @@ describe('dead-queue', () => {
           config: queueConfig({
             queue: 'app/legacy-export',
             createdAt: isoAgo(45 * 24 * 3600),
-            retentionSeconds: 14 * 24 * 3600,
+            deleteAfterSeconds: 14 * 24 * 3600,
           }),
         }),
       ],
@@ -423,7 +459,7 @@ describe('dead-queue', () => {
 
     expect(finding?.title).toMatch(/no jobs for at least 14d/);
     expect(finding?.evidence).toMatchObject({
-      retentionSeconds: 14 * 24 * 3600,
+      deleteAfterSeconds: 14 * 24 * 3600,
       idleAtLeastSeconds: 14 * 24 * 3600,
     });
   });
@@ -440,7 +476,7 @@ describe('dead-queue', () => {
           config: queueConfig({
             queue: 'app/recent',
             createdAt: isoAgo(10 * 24 * 3600),
-            retentionSeconds: 30 * 24 * 3600,
+            deleteAfterSeconds: 30 * 24 * 3600,
           }),
         }),
       ],
@@ -464,7 +500,7 @@ describe('dead-queue', () => {
           config: queueConfig({
             queue: 'app/unknown-retention',
             createdAt: isoAgo(45 * 24 * 3600),
-            retentionSeconds: null,
+            deleteAfterSeconds: null,
           }),
         }),
       ],
@@ -473,7 +509,7 @@ describe('dead-queue', () => {
     const [finding] = deadQueueRule(noRetention, T);
 
     expect(finding?.title).toMatch(/holds no jobs/);
-    expect(finding?.evidence).not.toHaveProperty('retentionSeconds');
+    expect(finding?.evidence).not.toHaveProperty('deleteAfterSeconds');
   });
 
   it('stays quiet for a freshly registered queue', () => {

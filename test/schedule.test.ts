@@ -65,19 +65,45 @@ describe('evaluateSchedules', () => {
     expect(status?.lastFiredAt).toBeNull();
   });
 
-  it('withholds judgement inside the grace window', () => {
+  it('withholds judgement on a tick still inside the grace window', () => {
     // Five minutes past an hourly tick: pg-boss polls rather than firing on
-    // the instant, so nothing can be concluded yet.
+    // the instant, so the 12:00 tick cannot be judged yet. The 11:00 one can,
+    // and it fired.
     const [status] = evaluate(
       [schedule({ cron: '0 * * * *' })],
-      {},
+      { 'app/cron': '2026-08-05T11:00:05.000Z' },
       900,
       new Date('2026-08-05T12:05:00.000Z'),
     );
 
-    expect(status?.expectedPreviousAt).toBe('2026-08-05T12:00:00.000Z');
+    expect(status?.expectedPreviousAt).toBe('2026-08-05T11:00:00.000Z');
     expect(status?.missed).toBe(false);
     expect(status?.latenessSeconds).toBeNull();
+  });
+
+  it('can miss a cron that fires as often as the grace window', () => {
+    // Every 15 minutes, last fired two hours ago. The latest tick is always
+    // inside the 15-minute grace window, so judging only it never fired.
+    const [status] = evaluate(
+      [schedule({ cron: '*/15 * * * *' })],
+      { 'app/cron': '2026-08-05T10:00:02.000Z' },
+      900,
+      new Date('2026-08-05T12:07:00.000Z'),
+    );
+
+    expect(status?.expectedPreviousAt).toBe('2026-08-05T11:45:00.000Z');
+    expect(status?.missed).toBe(true);
+  });
+
+  it('does not miss a frequent cron that is firing', () => {
+    const [status] = evaluate(
+      [schedule({ cron: '*/5 * * * *' })],
+      { 'app/cron': '2026-08-05T12:05:01.000Z' },
+      900,
+      new Date('2026-08-05T12:07:00.000Z'),
+    );
+
+    expect(status?.missed).toBe(false);
   });
 
   it('judges once the grace window has passed', () => {

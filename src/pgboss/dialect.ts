@@ -57,7 +57,7 @@ export const QUEUE_COLUMN_KEYS = [
   'policy',
   'retryLimit',
   'expireSeconds',
-  'retentionSeconds',
+  'deleteAfterSeconds',
   'deadLetter',
   'createdOn',
 ] as const;
@@ -195,7 +195,7 @@ export const PGBOSS_MODERN: DialectSpec = {
     policy: 'policy',
     retryLimit: 'retry_limit',
     expireSeconds: 'expire_seconds',
-    retentionSeconds: 'retention_seconds',
+    deleteAfterSeconds: 'deletion_seconds',
     deadLetter: 'dead_letter',
     createdOn: 'created_on',
   },

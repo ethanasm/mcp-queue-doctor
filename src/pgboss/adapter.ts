@@ -97,7 +97,7 @@ export class PgBossAdapter implements QueueAdapter {
          ${refs.queueCol('policy')} as policy,
          ${refs.queueCol('retryLimit')} as retry_limit,
          ${refs.queueCol('expireSeconds')} as expire_seconds,
-         ${refs.queueCol('retentionSeconds')} as retention_seconds,
+         ${refs.queueCol('deleteAfterSeconds')} as deletion_seconds,
          ${refs.queueCol('deadLetter')} as dead_letter,
          ${refs.queueCol('createdOn')} as created_at
        from ${refs.queueTable}
@@ -111,7 +111,7 @@ export class PgBossAdapter implements QueueAdapter {
       policy: asStringOrNull(row['policy']),
       retryLimit: asIntOrNull(row['retry_limit']),
       expireSeconds: asIntOrNull(row['expire_seconds']),
-      retentionSeconds: asIntOrNull(row['retention_seconds']),
+      deleteAfterSeconds: asIntOrNull(row['deletion_seconds']),
       deadLetter: asStringOrNull(row['dead_letter']),
       createdAt: asIsoOrNull(row['created_at']),
     }));

@@ -71,8 +71,12 @@ export interface QueueConfig {
   readonly retryLimit: number | null;
   /** Seconds a job may stay active before pg-boss reclaims it. */
   readonly expireSeconds: number | null;
-  /** Seconds finished rows are kept before deletion. */
-  readonly retentionSeconds: number | null;
+  /**
+   * Seconds finished rows are kept before deletion: pg-boss's
+   * deleteAfterSeconds (`deletion_seconds`, default 7 days). Not its
+   * retentionSeconds, which is how long an unstarted job may wait.
+   */
+  readonly deleteAfterSeconds: number | null;
   readonly deadLetter: string | null;
   /** When the queue was registered — distinguishes "new" from "abandoned". */
   readonly createdAt: string | null;
