@@ -43,8 +43,8 @@ export interface TaskRecord {
   readonly pollIntervalMs: number;
   /**
    * Aborted when the task is cancelled or expires. Handed to the tool as its
-   * request signal; today's tools do not observe it, so in-flight queries run
-   * to completion and only their result is discarded.
+   * request signal and, through async context, to every query the tool runs,
+   * so a cancel stops statements already in flight (see `db/cancellation.ts`).
    */
   readonly controller: AbortController;
   status: Exclude<TaskStatusV2, 'input_required'>;

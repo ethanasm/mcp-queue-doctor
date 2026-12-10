@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../src/config.js';
+import { currentSignal } from '../src/db/cancellation.js';
 import { createLogger } from '../src/logger.js';
 import { NullLogProvider } from '../src/logs/types.js';
 import type { QueueAdapter } from '../src/queue/types.js';
@@ -317,6 +318,33 @@ describe('diagnose as a task', () => {
     // Let the abandoned run finish; its result must not overwrite the cancel.
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect((await getTask(client, handle.taskId)).status).toBe('cancelled');
+  });
+
+  it('hands the task signal to the queries, so tasks/cancel reaches work already running', async () => {
+    let seen: AbortSignal | undefined;
+    const started = deferred();
+    const adapter: QueueAdapter = {
+      ...fakeAdapter(),
+      // Stands in for a query: it reads the signal from async context, as
+      // ReadOnlyDb does, and holds the task open until that signal fires.
+      probeSchema: async () => {
+        seen = currentSignal();
+        started.resolve();
+        await new Promise<void>((resolve) =>
+          seen?.addEventListener('abort', () => resolve(), { once: true }),
+        );
+        return schemaProbe();
+      },
+    };
+    const client = await open('modern', true, adapter);
+
+    const handle = await callTool(client, 'diagnose');
+    if (!isTaskHandle(handle)) throw new Error('expected a task');
+    await started.promise;
+    expect(seen?.aborted).toBe(false);
+
+    await cancelTask(client, handle.taskId);
+    expect(seen?.aborted).toBe(true);
   });
 
   it('acknowledges tasks/update for a known task (diagnose never asks for input)', async () => {

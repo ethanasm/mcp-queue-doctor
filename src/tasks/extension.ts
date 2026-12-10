@@ -18,6 +18,7 @@ import {
   type ServerExtension,
 } from '@modelcontextprotocol/server';
 
+import { runWithSignal } from '../db/cancellation.js';
 import { serializeError, type Logger } from '../logger.js';
 import { TaskStore, toCreateTaskResult, toWireTask, type TaskResult } from './store.js';
 
@@ -178,7 +179,11 @@ export function createTasksExtension(options: TasksExtensionOptions): ServerExte
         // instead of escaping as an unhandled rejection.
         void (async () => {
           try {
-            const result = await next(request, taskCtx);
+            // Queries inherit the task's signal from async context, so a
+            // `tasks/cancel` or expiry stops the ones already running.
+            const result = await runWithSignal(record.controller.signal, () =>
+              next(request, taskCtx),
+            );
             store.complete(taskId, toTaskResult(result), `${tool} finished.`);
             logger.info('Task completed', { event: 'task.completed', tool, taskId });
           } catch (err) {
