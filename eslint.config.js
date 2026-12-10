@@ -32,6 +32,12 @@ export default tseslint.config(
     rules: { 'no-console': 'off' },
   },
   {
+    // The eval harness is a CLI that never speaks stdio MCP on its own stdout
+    // (it is the client), so printing progress is fine there.
+    files: ['eval/**/*.ts'],
+    rules: { 'no-console': 'off' },
+  },
+  {
     files: ['eslint.config.js', 'vitest.config.ts', 'vitest.integration.config.ts'],
     ...tseslint.configs.disableTypeChecked,
   },
