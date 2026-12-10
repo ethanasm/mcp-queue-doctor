@@ -1,0 +1,640 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "model": "claude-opus-5-5",
+    "tools": [
+      "mcp__queue-doctor__diagnose",
+      "mcp__queue-doctor__failed_jobs",
+      "mcp__queue-doctor__job_detail",
+      "mcp__queue-doctor__missed_schedules",
+      "mcp__queue-doctor__queue_overview",
+      "mcp__queue-doctor__schedule_status",
+      "mcp__queue-doctor__server_info",
+      "mcp__queue-doctor__stuck_jobs"
+    ],
+    "mcp_servers": [
+      {
+        "name": "queue-doctor",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "claude_code_version": "2.1.303"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdkw6LoDRwGb24tB4p",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_016EkPxqNWf14EoSmANPrcf7",
+          "name": "mcp__queue-doctor__diagnose",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 786,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 786
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_016EkPxqNWf14EoSmANPrcf7",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:57:02.423Z\",\n  \"windowHours\": 24,\n  \"summary\": {\n    \"critical\": 1,\n    \"warning\": 4,\n    \"info\": 2,\n    \"healthy\": false,\n    \"headline\": \"1 critical, 4 warning, 2 info. Most urgent: 1 stuck job(s) in app/video-transcode, oldest active 4h.\"\n  },\n  \"logs\": {\n    \"provider\": \"none\",\n    \"configured\": false,\n    \"ok\": false,\n    \"error\": null\n  },\n  \"schema\": {\n    \"dialect\": \"pgboss-v11plus\",\n    \"schemaVersion\": 37,\n    \"versionVerified\": true,\n    \"limitations\": []\n  },\n  \"findings\": [\n    {\n      \"rule\": \"stuck-jobs\",\n      \"severity\": \"critical\",\n      \"title\": \"1 stuck job(s) in app/video-transcode, oldest active 4h\",\n      \"queue\": \"app/video-transcode\",\n      \"explanation\": \"1 job(s) in app/video-transcode have a worker that stopped sending heartbeats — the process holding them is almost certainly gone (killed without a graceful shutdown, OOM, or a container replaced mid-job). The rows will stay active until pg-boss maintenance reclaims them at expiry. The other 5 long-running job(s) in app/video-transcode are still heartbeating within their expiry, so they are slow, not stuck, and are not part of this finding.\",\n      \"evidence\": {\n        \"stuckCount\": 1,\n        \"liveLongRunning\": 5,\n        \"heartbeatAbandoned\": 1,\n        \"pastExpiry\": 0,\n        \"oldestActiveSeconds\": 14402,\n        \"samples\": [\n          {\n            \"id\": \"10017b56-4f06-4e98-a8f5-d4a871808ffb\",\n            \"activeSeconds\": 14402,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 7202\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm whether a worker process is actually alive and consuming this queue. If one is, the jobs are slow rather than stuck and nothing needs doing.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check that pg-boss maintenance is running — it is what reclaims expired active jobs, and if it has stopped, every queue will accumulate them.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the worker is confirmed dead, let maintenance reclaim the jobs at expiry rather than intervening.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Only if the jobs must clear immediately and you are certain no worker still holds them, fail the rows by hand. Doing this while a worker is alive gives you two runs of the same job.\",\n          \"safety\": \"dangerous\",\n          \"command\": \"-- verify no live worker first\\nSELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name = 'app/video-transcode' AND state = 'active';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"missed-schedule\",\n      \"severity\": \"warning\",\n      \"title\": \"app/inventory-sync missed its scheduled run by 27m\",\n      \"queue\": \"app/inventory-sync\",\n      \"explanation\": \"app/inventory-sync was expected to fire at 2026-12-10T17:30:00.000Z (\\\"*/15 * * * *\\\" UTC) but its most recent job was enqueued at 2026-12-10T15:45:00.000Z — 27m late. The queue has fired before, so the schedule is registered; something stopped it recently.\",\n      \"evidence\": {\n        \"cron\": \"*/15 * * * *\",\n        \"timezone\": \"UTC\",\n        \"expectedPreviousAt\": \"2026-12-10T17:30:00.000Z\",\n        \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n        \"lastFiredAt\": \"2026-12-10T15:45:00.000Z\",\n        \"latenessSeconds\": 1622,\n        \"rowsCurrentlyInQueue\": 96\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Check that the process which registers schedules is running, and that it registered this one at boot.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm pg-boss cron is active — the version table records when it last ran, and a stopped cron stops every schedule at once.\",\n          \"safety\": \"safe\",\n          \"command\": \"SELECT version, cron_on FROM pgboss.version;\"\n        },\n        {\n          \"action\": \"Verify the timezone is what you meant: this schedule is evaluated in UTC.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Enqueue one run by hand to confirm the handler still works, once the cause is known.\",\n          \"safety\": \"caution\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"duplicate-registration\",\n      \"severity\": \"warning\",\n      \"title\": \"app/invoice-pdf was enqueued more than once for 3 scheduled tick(s)\",\n      \"queue\": \"app/invoice-pdf\",\n      \"explanation\": \"app/invoice-pdf is a scheduled queue, so each tick should produce exactly one job — but 3 tick(s) produced more, up to 2 at once. That is the signature of the same schedule or worker being registered twice in one process, which doubles every run: double the upstream calls, double the cost, and any non-idempotent handler doing its work twice.\",\n      \"evidence\": {\n        \"duplicatedTicks\": 3,\n        \"worstTickCount\": 2,\n        \"samples\": [\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T17:30:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T17:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T16:30:00.000Z\",\n            \"count\": 2\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Make job registration idempotent — guard it so a second call against the same instance is suppressed rather than adding another consumer.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check whether your framework invokes the registration entry point more than once per process (hot reload and instrumentation hooks are the usual culprits).\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm handlers are idempotent, since some runs have already happened twice.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retry-storm\",\n      \"severity\": \"warning\",\n      \"title\": \"45 failures in app/payment-webhooks, 80% one error\",\n      \"queue\": \"app/payment-webhooks\",\n      \"explanation\": \"app/payment-webhooks failed 45 times over 6m, peaking at 8 failures in a single minute. 80% share one error, which looks like transient network or transport failures. This is one fault reproduced many times, not many separate faults — so the fix belongs at the source, and retrying the jobs individually will simply reproduce it again.\",\n      \"evidence\": {\n        \"totalFailures\": 45,\n        \"dominantError\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\",\n        \"dominantCount\": 36,\n        \"dominantSharePct\": 80,\n        \"classifiedAs\": \"transient_transport\",\n        \"peakFailuresPerMinute\": 8,\n        \"spanSeconds\": 352,\n        \"firstFailureAt\": \"2026-12-10T15:47:30.885Z\",\n        \"lastFailureAt\": \"2026-12-10T15:53:22.885Z\",\n        \"otherErrors\": [\n          {\n            \"message\": \"HTTP 400 invalid signature\",\n            \"count\": 5\n          },\n          {\n            \"message\": \"TypeError: Cannot read properties of null (reading 'amount')\",\n            \"count\": 4\n          }\n        ],\n        \"busiestMinutes\": [\n          {\n            \"bucketStart\": \"2026-12-10T15:48:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:50:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:52:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:49:00.000Z\",\n            \"count\": 7\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:51:00.000Z\",\n            \"count\": 7\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Add a bounded retry on a fresh connection inside the client. Keep-alive sockets reset under sustained load, and one in-client retry usually clears it without involving the queue at all.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check the upstream for a genuine outage before assuming the fault is local.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the upstream is healthy, retrying these jobs is usually safe.\",\n          \"safety\": \"caution\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"expiry-overrun\",\n      \"severity\": \"warning\",\n      \"title\": \"18 jobs in app/search-index are being killed at their 300s expiry\",\n      \"queue\": \"app/search-index\",\n      \"explanation\": \"18 of 30 recent failures in app/search-index ran to within 95% of the queue's 300s expiry before failing. Jobs that fail on their own fail at varied durations; a cluster at the limit means pg-boss is reclaiming them mid-flight. The handler is not broken — it is being cut off, so the error it reports is a symptom and retrying it changes nothing.\",\n      \"evidence\": {\n        \"expireSeconds\": 300,\n        \"jobsAtExpiry\": 18,\n        \"totalRecentFailures\": 30,\n        \"durationsSeconds\": [\n          286,\n          287,\n          288,\n          289,\n          290,\n          291,\n          292,\n          293,\n          294,\n          295\n        ],\n        \"sampleJobIds\": [\n          \"7c431582-b9a8-44d8-b702-56972680d20c\",\n          \"446141a7-a117-4734-b426-aad162d8f5a0\",\n          \"97db52a7-2258-478f-9cb9-38a09aa92119\",\n          \"b0635772-9203-4fc1-9414-2125b113a842\",\n          \"d601511c-2b48-40fe-8bbc-c85e7cf760fc\"\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Give the handler an internal wall-clock budget shorter than the expiry, so it stops cleanly with partial progress instead of being killed mid-write.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Process work stalest-first, so a truncated run still cycles the whole backlog over successive runs rather than re-doing the same head every time.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Raise the queue's expiry above the real runtime if the work genuinely needs longer than 300s.\",\n          \"safety\": \"caution\",\n          \"command\": \"-- inspect current settings\\nSELECT name, expire_seconds, retention_seconds FROM pgboss.queue WHERE name = 'app/search-index';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"dead-queue\",\n      \"severity\": \"info\",\n      \"title\": \"app/export-v1 has been registered for 60d and has had no jobs for at least 7d\",\n      \"queue\": \"app/export-v1\",\n      \"explanation\": \"app/export-v1 was registered 60d ago and currently holds no rows in any state. It has no schedule, so nothing enqueues it automatically. That is expected for a queue driven on demand and idle right now — but it also looks exactly like a producer that stopped, or a handler whose registration was dropped in a refactor. Finished rows are deleted after 7d, so an empty table only proves the queue has been idle that long — not that it has never run.\",\n      \"evidence\": {\n        \"registeredAt\": \"2026-10-11T17:57:00.962Z\",\n        \"ageSeconds\": 5184001,\n        \"totalRows\": 0,\n        \"deleteAfterSeconds\": 604800,\n        \"idleAtLeastSeconds\": 604800\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm this queue is still meant to be in use. If it is on-demand and simply idle, nothing is wrong.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"If work should be arriving, check the producer rather than the worker — there is nothing here for a worker to have failed at.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retention-window\",\n      \"severity\": \"info\",\n      \"title\": \"app/sms-notify holds 240 failed rows older than the window\",\n      \"queue\": \"app/sms-notify\",\n      \"explanation\": \"app/sms-notify has 240 rows in the failed state, but only 0 of them failed within the last 1d. The rest are retained history, not current breakage — pg-boss keeps finished rows for the queue's deleteAfterSeconds (7d) before deleting them, once maintenance runs. Counting failed rows without a time bound reports failures from bugs that were fixed days ago.\",\n      \"evidence\": {\n        \"failedAllTime\": 240,\n        \"failedInWindow\": 0,\n        \"staleFailedRows\": 240,\n        \"windowSeconds\": 86400,\n        \"deleteAfterSeconds\": 604800\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Bound any failed-job count on when the job finished, not on the row merely existing. This is the difference between \\\"did something break last night\\\" and \\\"has anything ever broken\\\".\",\n          \"safety\": \"safe\"\n        }\n      ]\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdkw6LoDRwGb24tB4p",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01QEga8snGW95TVyDugLwvhu",
+          "name": "mcp__queue-doctor__server_info",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 786,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 786
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01QEga8snGW95TVyDugLwvhu",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"server\": {\n    \"name\": \"mcp-queue-doctor\",\n    \"version\": \"0.3.0\"\n  },\n  \"adapter\": \"pg-boss\",\n  \"configuration\": {\n    \"schema\": \"pgboss\",\n    \"statementTimeoutMs\": 5000,\n    \"maxRows\": 500,\n    \"thresholds\": {\n      \"effective\": {\n        \"stormMinFailures\": 20,\n        \"stormDominantShare\": 0.5,\n        \"stormPeakPerMinute\": 5,\n        \"stormCriticalFailures\": 100,\n        \"expiryProximity\": 0.95,\n        \"expiryMinJobs\": 3,\n        \"heartbeatMissedMultiplier\": 3,\n        \"missedScheduleCriticalSeconds\": 86400,\n        \"retentionMismatchMin\": 5,\n        \"duplicateTickMin\": 2,\n        \"idleQueueSeconds\": 604800,\n        \"correlatedLogSample\": 5\n      },\n      \"overridden\": [],\n      \"hint\": \"Defaults are tuned to one production queue. Override any of them with JSON in QUEUE_DOCTOR_THRESHOLDS, e.g. {\\\"stormMinFailures\\\":50,\\\"idleQueueSeconds\\\":2592000}.\"\n    },\n    \"logCorrelation\": {\n      \"provider\": \"none\",\n      \"enabled\": false,\n      \"hint\": \"Set QUEUE_DOCTOR_AXIOM_TOKEN, QUEUE_DOCTOR_AXIOM_DATASET and QUEUE_DOCTOR_AXIOM_ORG_ID to have findings quote the application log lines behind a failure.\"\n    }\n  },\n  \"database\": {\n    \"reachable\": true\n  },\n  \"schemaProbe\": {\n    \"backend\": \"pg-boss\",\n    \"capabilities\": {\n      \"retainsFinishedJobs\": true,\n      \"jobExpiry\": true,\n      \"heartbeats\": true,\n      \"schedules\": true,\n      \"queueConfig\": true,\n      \"firingHistory\": true\n    },\n    \"schema\": \"pgboss\",\n    \"tables\": [\n      \"bam\",\n      \"job\",\n      \"job_common\",\n      \"job_dependency\",\n      \"queue\",\n      \"queue_stats\",\n      \"queue_stats_20261210\",\n      \"queue_stats_20261211\",\n      \"schedule\",\n      \"subscription\",\n      \"version\",\n      \"warning\"\n    ],\n    \"schemaVersion\": 37,\n    \"dialect\": {\n      \"id\": \"pgboss-v11plus\",\n      \"label\": \"pg-boss v11+ (single-table, snake_case, expire_seconds)\",\n      \"supported\": true,\n      \"versionVerified\": true,\n      \"verifiedAgainst\": [\n        {\n          \"schemaVersion\": 26,\n          \"release\": \"11.1.2\"\n        },\n        {\n          \"schemaVersion\": 37,\n          \"release\": \"12.27.0\"\n        }\n      ]\n    },\n    \"features\": [\n      \"completedOn\",\n      \"createdOn\",\n      \"data\",\n      \"deadLetter\",\n      \"expireSeconds\",\n      \"heartbeatOn\",\n      \"heartbeatSeconds\",\n      \"id\",\n      \"keepUntil\",\n      \"name\",\n      \"output\",\n      \"policy\",\n      \"priority\",\n      \"retryCount\",\n      \"retryLimit\",\n      \"singletonKey\",\n      \"startAfter\",\n      \"startedOn\",\n      \"state\"\n    ],\n    \"hasQueueTable\": true,\n    \"hasScheduleTable\": true,\n    \"supported\": true,\n    \"reason\": \"Schema \\\"pgboss\\\" matches pg-boss v11+ (single-table, snake_case, expire_seconds).\",\n    \"limitations\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdqH2qXHrCVA4BnXBB",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSqwcKEAgUGAI4AUIIdGhpbmtpbmcSDHCvAAgxLiM2AI6MrRoMntY/wmDmiYPsnq0FIjAnfbgo3djCFFoYXNxy4pwQ2c8MY4rcIfLbk+hjbsaym3C1LKGKGFlYWjYFS+6z0rEqyAaUewOX/IDy1R/p2evcQhJ6HHB1fyVWOABl8QUTvnm1meb04PFiDcsW0PjSQ11DWS5Y6+Z0pQIyKGyMcn9lzxGSCCAa2cDkGGKY8UxHgsnQAl1X1p53J4Z3V1vTSw1H1T+UNT4oI+gmhHka+C9z01J26EyGKX9Zu6izG3MmE2utOspxKTgZVu/1KvGJjehYnkhIXMuAKPZmkCVjLKxEgEe9p3EbT6fCXgqp8cES5iXF4IvYajGO9Cd1jXHdsQRM5Vi/l+FsydKVp06eApvxG6kZ6cdvMRpu7m4n/xxDAdU8d46UvsiPfQywf3g+BzOYSihTCzRvValcOeuzthtaxeK4qfmtg3N4dzh0Uv2jBNJHE3ImbXVOo7JmurthRIAAA9IciHLir5lImGNphIbOsDaECmeV+/H+V6pl+9xKIP9bx0CKgklBcmiDRgpAPzwF1YV50zMCE6nAdCPm4YQ2PqAZmtHSmBQaEkKt/xM/h02nuccXhn9opgwz/nyZEWDbYbKOW4fyKDLM0Pwxm3U7w3yXyiAWdIO+YJ5D7ts390lAqSxNhqE6S/n3pHVTIU7V0pYlNb0+H6C6c+vgYrQPCjZDn2ykF8es94UAQV2VLvy0SMNX4hzRMXav8tS5dTxJKZxZsndEemjwPkRbrMXejVrFLcQeRbASfyi4hXOb/iKQprbaGcw73tg47GBLGJaPmj8kYSf/oavtshRa2Dh5aaMMTm7/5in5O7r+3v/8YkwWy8nsZegmONzUF6GXjEkIBDDX3UeDtZ1wiu8Jrr+XSqD3c4pBBZKaEtY72nQvIoymlwcelcOWePc3QoZiS7BN9eEzgfcM3tRHSQ9Dcx3TXrDv9lBpSpTznbfi70B9rjLftQH1qums+5cIAQzL+T48bWaFJ2A5I4QTO6Y3JNmTiw28lU+bkOuVOfYHtQblKVm3FRcnmW28o37XACPb2nLkIoPvPI4zNU7q+0L7pEzy85uaZJ9XaVol20zQPoi5RrNfbSgvxOKCg/pJbtBh/HoRnQvPkhNFg6VGrdm6RoOP+XwOSZkqH4F08bj9Ya2WyS1Kcj0RcTtCUnrRA5p1uER7iXTp+nezVX2P0VCoIZfwANBPXV65srWz/sIYAQ=="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6038,
+        "cache_read_input_tokens": 3485,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6038
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdqH2qXHrCVA4BnXBB",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01RdR8YCFvWPHK5S1774vfSj",
+          "name": "mcp__queue-doctor__job_detail",
+          "input": {
+            "jobId": "10017b56-4f06-4e98-a8f5-d4a871808ffb"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6038,
+        "cache_read_input_tokens": 3485,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6038
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01RdR8YCFvWPHK5S1774vfSj",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"found\": true,\n  \"job\": {\n    \"id\": \"10017b56-4f06-4e98-a8f5-d4a871808ffb\",\n    \"queue\": \"app/video-transcode\",\n    \"state\": \"active\",\n    \"createdAt\": \"2026-12-10T13:56:00.885Z\",\n    \"startedAt\": \"2026-12-10T13:57:00.885Z\",\n    \"completedAt\": null,\n    \"keepUntil\": \"2027-01-09T17:57:01.001Z\",\n    \"startAfter\": \"2026-12-10T17:57:01.001Z\",\n    \"retryCount\": 0,\n    \"retryLimit\": 2,\n    \"expireSeconds\": 28800,\n    \"deadLetter\": null,\n    \"policy\": null,\n    \"durationSeconds\": 14404,\n    \"output\": null,\n    \"data\": null\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdqH2qXHrCVA4BnXBB",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_019AeitvEpCxGUdy59fmgLVu",
+          "name": "mcp__queue-doctor__schedule_status",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6038,
+        "cache_read_input_tokens": 3485,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6038
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_019AeitvEpCxGUdy59fmgLVu",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:57:05.525Z\",\n  \"graceMinutes\": 15,\n  \"scheduleCount\": 3,\n  \"schedules\": [\n    {\n      \"queue\": \"app/inventory-sync\",\n      \"key\": \"\",\n      \"cron\": \"*/15 * * * *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2025-11-05T17:57:00.959Z\",\n      \"createdAt\": \"2025-11-05T17:57:00.959Z\",\n      \"lastFiredAt\": \"2026-12-10T15:45:00.000Z\",\n      \"expectedPreviousAt\": \"2026-12-10T17:30:00.000Z\",\n      \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n      \"latenessSeconds\": 1626,\n      \"missed\": true,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    },\n    {\n      \"queue\": \"app/invoice-pdf\",\n      \"key\": \"\",\n      \"cron\": \"*/30 * * * *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2025-11-05T17:57:00.959Z\",\n      \"createdAt\": \"2025-11-05T17:57:00.959Z\",\n      \"lastFiredAt\": \"2026-12-10T17:30:00.200Z\",\n      \"expectedPreviousAt\": \"2026-12-10T17:30:00.000Z\",\n      \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n      \"latenessSeconds\": null,\n      \"missed\": false,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    },\n    {\n      \"queue\": \"app/reports-quarterly\",\n      \"key\": \"\",\n      \"cron\": \"0 6 1 1,4,7,10 *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2025-11-05T17:57:00.959Z\",\n      \"createdAt\": \"2025-11-05T17:57:00.959Z\",\n      \"lastFiredAt\": \"2026-10-01T06:00:00.000Z\",\n      \"expectedPreviousAt\": \"2026-10-01T06:00:00.000Z\",\n      \"nextExpectedAt\": \"2027-01-01T06:00:00.000Z\",\n      \"latenessSeconds\": null,\n      \"missed\": false,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdqH2qXHrCVA4BnXBB",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_018mQ6o56TwYkQtcctz9DVwW",
+          "name": "mcp__queue-doctor__failed_jobs",
+          "input": {
+            "queue": "app/payment-webhooks",
+            "limit": 10
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6038,
+        "cache_read_input_tokens": 3485,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6038
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_018mQ6o56TwYkQtcctz9DVwW",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"windowHours\": 24,\n  \"queue\": \"app/payment-webhooks\",\n  \"returned\": 10,\n  \"jobs\": [\n    {\n      \"id\": \"a08fbad6-a963-4136-9553-f3f40424be20\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:51.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:52.885Z\",\n      \"failedAt\": \"2026-12-10T15:53:22.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"db99d0c1-67c3-40c5-a935-ddf889db578e\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:43.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:44.885Z\",\n      \"failedAt\": \"2026-12-10T15:53:14.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"1e3f209e-3afd-42c7-bfac-31ba4c98ff57\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:35.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:36.885Z\",\n      \"failedAt\": \"2026-12-10T15:53:06.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"4cda9e2a-d76d-4730-b115-1b22866102b8\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:27.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:28.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:58.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"a242deab-17cb-44ff-8288-9264dbe68185\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:19.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:20.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:50.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"ead82909-4a41-4851-9520-01ac853272fa\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:11.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:12.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:42.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"0aa8e95b-4c5a-4482-9c08-afb92f7369d4\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:52:03.885Z\",\n      \"startedAt\": \"2026-12-10T15:52:04.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:34.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"1c042d5a-a082-4458-99ed-184fb8dd9eda\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:51:55.885Z\",\n      \"startedAt\": \"2026-12-10T15:51:56.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:26.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"bf551f02-54b9-4400-9bfc-008eb774de08\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:51:47.885Z\",\n      \"startedAt\": \"2026-12-10T15:51:48.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:18.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"8bbbd1b1-ada2-4521-bd0f-afbf09fe562c\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:51:39.885Z\",\n      \"startedAt\": \"2026-12-10T15:51:40.885Z\",\n      \"failedAt\": \"2026-12-10T15:52:10.885Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\"\n    }\n  ],\n  \"breakdown\": [\n    {\n      \"queue\": \"app/payment-webhooks\",\n      \"total\": 45,\n      \"topErrors\": [\n        {\n          \"message\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\",\n          \"count\": 36\n        },\n        {\n          \"message\": \"HTTP 400 invalid signature\",\n          \"count\": 5\n        },\n        {\n          \"message\": \"TypeError: Cannot read properties of null (reading 'amount')\",\n          \"count\": 4\n        }\n      ],\n      \"buckets\": [\n        {\n          \"bucketStart\": \"2026-12-10T15:47:00.000Z\",\n          \"count\": 4\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:48:00.000Z\",\n          \"count\": 8\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:49:00.000Z\",\n          \"count\": 7\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:50:00.000Z\",\n          \"count\": 8\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:51:00.000Z\",\n          \"count\": 7\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:52:00.000Z\",\n          \"count\": 8\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:53:00.000Z\",\n          \"count\": 3\n        }\n      ],\n      \"firstAt\": \"2026-12-10T15:47:30.885Z\",\n      \"lastAt\": \"2026-12-10T15:53:22.885Z\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUdqH2qXHrCVA4BnXBB",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01B1faU35nsVUnchjgunBZK2",
+          "name": "mcp__queue-doctor__queue_overview",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6038,
+        "cache_read_input_tokens": 3485,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6038
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01B1faU35nsVUnchjgunBZK2",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"windowHours\": 24,\n  \"stuckAfterMinutes\": 120,\n  \"queueCount\": 18,\n  \"queues\": [\n    {\n      \"queue\": \"app/audit-log\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 360,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 360,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/audit-log\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/avatar-resize\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 1440,\n      \"failedInWindow\": 22,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 1462,\n      \"failedAllTime\": 22,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/avatar-resize\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/cache-warm\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 288,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 288,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/cache-warm\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/catalog-backfill\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 0,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 800,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-08T09:15:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/catalog-backfill\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/email\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 720,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 720,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/email\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/export-v1\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 0,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 0,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": null,\n      \"config\": {\n        \"queue\": \"app/export-v1\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-10-11T17:57:00.962Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/feed-rank\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 206,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 206,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/feed-rank\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/geo-lookup\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 240,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 240,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/geo-lookup\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/inventory-sync\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 88,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 96,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T15:45:00.000Z\",\n      \"config\": {\n        \"queue\": \"app/inventory-sync\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/invoice-pdf\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 51,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 51,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:30:00.200Z\",\n      \"config\": {\n        \"queue\": \"app/invoice-pdf\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/ml-training\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 4,\n      \"stuckActive\": 4,\n      \"completedInWindow\": 4,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 14,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": 21605,\n      \"newestCreatedAt\": \"2026-12-10T14:56:00.885Z\",\n      \"config\": {\n        \"queue\": \"app/ml-training\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 43200,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/payment-webhooks\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 2880,\n      \"failedInWindow\": 45,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 2925,\n      \"failedAllTime\": 45,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/payment-webhooks\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/push-notify\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 180,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 180,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/push-notify\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/reports-quarterly\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 0,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 2,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-10-01T06:00:00.000Z\",\n      \"config\": {\n        \"queue\": \"app/reports-quarterly\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 15552000,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/search-index\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 400,\n      \"failedInWindow\": 30,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 430,\n      \"failedAllTime\": 30,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/search-index\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 300,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/session-gc\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 160,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 160,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:56:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/session-gc\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/sms-notify\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 0,\n      \"stuckActive\": 0,\n      \"completedInWindow\": 143,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 1086,\n      \"failedAllTime\": 240,\n      \"oldestActiveAgeSeconds\": null,\n      \"newestCreatedAt\": \"2026-12-10T17:46:59.885Z\",\n      \"config\": {\n        \"queue\": \"app/sms-notify\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 900,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    },\n    {\n      \"queue\": \"app/video-transcode\",\n      \"created\": 0,\n      \"retry\": 0,\n      \"active\": 7,\n      \"stuckActive\": 6,\n      \"completedInWindow\": 102,\n      \"failedInWindow\": 0,\n      \"cancelledInWindow\": 0,\n      \"totalRows\": 127,\n      \"failedAllTime\": 0,\n      \"oldestActiveAgeSeconds\": 18005,\n      \"newestCreatedAt\": \"2026-12-10T16:26:00.885Z\",\n      \"config\": {\n        \"queue\": \"app/video-transcode\",\n        \"policy\": \"standard\",\n        \"retryLimit\": 2,\n        \"expireSeconds\": 28800,\n        \"deleteAfterSeconds\": 604800,\n        \"deadLetter\": null,\n        \"createdAt\": \"2026-09-11T17:57:00.960Z\"\n      },\n      \"internal\": false\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUe6vNraV5re8LJzBZd",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQShA4KEAgUGAI4AUIIdGhpbmtpbmcSDD+aT37ORXYzdE8qIRoMyYQW0MwwK/sI8m/4IjBlhx1Qf+FDRsfx8kEqP4M9RVU3rJnLoL21cHlCrMjVsnUpel7MjnLe2E8A+ueIkagqoQ0eiYyWCuQAWR0hsRkx2BHWFuZx7Lt+HOd+9fKAByypeR6wxe8p1O+E2uU9PBc5TEeurnu+t55IaiTwwTgZNnaP0YHKLGLdv0B643P1gcuM9//gJG4bkYSOcC96i5jWhREoLXkHgehUb6KkqqCiR1xNMO4EjXqrQ2MTde35C+HLxtDhB+g9xlDAKt1Iyc8NcCAm57jpnWoN7pAojipdyimQfQoQDz2yfGfRQT4ac6wWrvsHd6brCCR/6XXZ42pEDQ41FfYBS8pr7eqrzOmscmZdGRN48UUQk1KOAhKGUJq+CEVgGuQSALPaQsr0KdR/vJEDwK1IcCNFthf8khjZMBiuOdlaIOlmjYUaHtb+OZU7CERVt43GUpVi8RgR+hSgYZzh2Xnlh89QP9cWCVjhTqKLL38pwz6oLSoklh+kc5MCZgZP1Nn8RszO0a5J6oMxz/H7+6vRdExSbA/qWzneRrA+z0Z/DvBlQnPHKzMuWLUkbJCrSaVqVimNVij4cO8qbMc2wivf6NzEbLhwc011Y0qecgo9rvNSU62rNyXVTnS2lMFBUHsddD/kGGW1+ekrbCvZkRFxizCnZgzzYIq+S0w7MgDLL1VZGdwj8zR6P5sgm61h4vgrllIZZPRfwCd2lttz/A1Nrd/oM13d8g1U4+8JT9astck6Dwf1cecjV1j99Q04BShgM9Wus3ovQoMnyYHaGdZWUXG2Fh0dh0kpOkkc/UjJ/NO3yFN+2WPeksqVfi1jlsUiY7ulrLDWjdU0VLw0hb65NFm14M+fCp5hNg/6y/OX40w//Y1zUAc5OwF8lBfydqZ1JWFUWfegREET2Bc4sU7gLFyOEBmMzZb6yOGXBDfCV+NzjgnnIwlXjPmTyoMKPEf4QZpwE0m88GgCW6h0FgxVKSu5sUSQ2WM/hOWdp3kYjUSCLUDNYRSpywBdaoQmbnHdG7+ymQRjzzrsD1K4CwkxalEld6WdZYI5LgsHgr1281xHW2oGiVHiKDHhLAlndsFoab1bOOMaaHTAc0nRuErKGyIZHxKxkT3Yl0co2Ndvy3eVsG8HRklG/r98vMI6JRCOjFg0E5wqfTrEtQTbYX/RPtPgALsIg18zfJBPs/N8H396rfV82TP+Y87p+OLgLW8q/E0cnuyetXND2+ZZHQQivF7URzqr3ISzU6In+43szNU9WzGAh1s3c4AZJP4diUaqNzSuiv6rLk9RoqY40vulubV1D1n6L9mq2lkHkvXy/QGFtHvnObh8/NhXtXX44S1fmdo0BYIRErNZbnrHyIwACFD6xpNTSbxpRJDSowz5BhLNi68R13bGEJbl6jNKyd0iW6pNNSAvJE8mFZCnRedX4JH2reLQ4dsokpHBWZfGIpmfu4B/xXEtzuhKuziPbumXl+MU1UtG7cg2E50Le8+XK6UeKl8RN8d/62Zj6mH5YhOoB+FbnrY3NmoMUfOkiiiCyM8Bm7eFNcBXsM56u+7mGm3M8ccPkdx3mUuWb7cHBK3Brtlobw0mnnOlTidnkmsdR3BMNtr3QMjWBSOb354Arc5kX6IkKVYe4pWwXUf8AzeDhcwvxOqgzV60lirGtLHy6Mz79hjJHtHPe2f2jrmeErSoiqdlOvUCfdztMXV4xOnezNvO7rM0VkZNVzXGqc3iGcHdjLcJEucugpEXxSGmC/MA289j8V0u0hoHjSFRyLlDe21gMVGF1huEtU+UNYDnCxYJVkMXA0WcsQE0ZxfpEEYFWXAdXZBDCj6RjvIzAPHvSJEgdsvWIROV80sSVNvKuNzrTFpf28jQcyQOHHWYGHpn95u1Y0pb9wkklbWUVlBkEP0xKF3HwnCUeDkGA75rqJIP1CvWKsADKtWV1kR7UjC0VwrOqKEKoliIqKaXhFwSJ/TXy6bos12A2sRqNLekZEqTWVDyscU8dv9QlDwlrq0S1WCIe2wB/ty1Y1mzE28f+O13t/+NElY1C5id0OinmbBEQgUMtWGM4Apxzjjxk8h60y0a3J4dip4GC+4/VwSba6exaDYsGajMjihPckAYtqlFv5XIcjHkYpbtf3kIEFfwBQov3Wy/p7qJKbjDrp8d0tZzKfwr9yb20m3RyqK3VjWfeWx73Oy8NlNrwt/MbD/eu5J825xzT5/UHwaErDP2xDtzUqUJgt6/yIBwk5+VZwzKcM/v8FFQfDApB6kcFXiYMdyT5CFYSieyU533TftCwDWzsJMq6GCpiMhY7raMUakS+B37KAWjgcvFZV2dM5+ss8DFg6yydzJ9PhgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 9522,
+        "cache_read_input_tokens": 9523,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 9522
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUe6vNraV5re8LJzBZd",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01DmCaoKAc9zLfJMqmdm2yqG",
+          "name": "mcp__queue-doctor__stuck_jobs",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 9522,
+        "cache_read_input_tokens": 9523,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 9522
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01DmCaoKAc9zLfJMqmdm2yqG",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"olderThanMinutes\": 120,\n  \"returned\": 10,\n  \"jobs\": [\n    {\n      \"id\": \"fa0ed0de-d704-4230-8679-a728c93d8361\",\n      \"queue\": \"app/ml-training\",\n      \"startedAt\": \"2026-12-10T11:57:00.885Z\",\n      \"activeSeconds\": 21610,\n      \"expireSeconds\": 43200,\n      \"heartbeatAgeSeconds\": 50,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"e0590698-6fab-4ded-9198-b58d381bb474\",\n      \"queue\": \"app/video-transcode\",\n      \"startedAt\": \"2026-12-10T12:57:00.885Z\",\n      \"activeSeconds\": 18010,\n      \"expireSeconds\": 28800,\n      \"heartbeatAgeSeconds\": 60,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"d6fde845-c856-4cc1-a4dc-8ee3a5f27400\",\n      \"queue\": \"app/ml-training\",\n      \"startedAt\": \"2026-12-10T12:57:00.885Z\",\n      \"activeSeconds\": 18010,\n      \"expireSeconds\": 43200,\n      \"heartbeatAgeSeconds\": 40,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"10017b56-4f06-4e98-a8f5-d4a871808ffb\",\n      \"queue\": \"app/video-transcode\",\n      \"startedAt\": \"2026-12-10T13:57:00.885Z\",\n      \"activeSeconds\": 14410,\n      \"expireSeconds\": 28800,\n      \"heartbeatAgeSeconds\": 7210,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"b83bf715-08d0-4963-925b-f4feb30c1b6a\",\n      \"queue\": \"app/video-transcode\",\n      \"startedAt\": \"2026-12-10T13:57:00.885Z\",\n      \"activeSeconds\": 14410,\n      \"expireSeconds\": 28800,\n      \"heartbeatAgeSeconds\": 53,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"69097b01-f147-4472-addf-e7661acab4dc\",\n      \"queue\": \"app/ml-training\",\n      \"startedAt\": \"2026-12-10T13:57:00.885Z\",\n      \"activeSeconds\": 14410,\n      \"expireSeconds\": 43200,\n      \"heartbeatAgeSeconds\": 30,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"6b2bbfed-c87a-4d36-896f-2735919480ca\",\n      \"queue\": \"app/ml-training\",\n      \"startedAt\": \"2026-12-10T14:57:00.885Z\",\n      \"activeSeconds\": 10810,\n      \"expireSeconds\": 43200,\n      \"heartbeatAgeSeconds\": 20,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"8ddea0a6-77ae-4485-b5d2-27607f8c0728\",\n      \"queue\": \"app/video-transcode\",\n      \"startedAt\": \"2026-12-10T14:57:00.885Z\",\n      \"activeSeconds\": 10810,\n      \"expireSeconds\": 28800,\n      \"heartbeatAgeSeconds\": 46,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"f7a8348e-709a-42d3-a6a1-5b4a05ad8e88\",\n      \"queue\": \"app/video-transcode\",\n      \"startedAt\": \"2026-12-10T15:27:00.885Z\",\n      \"activeSeconds\": 9010,\n      \"expireSeconds\": 28800,\n      \"heartbeatAgeSeconds\": 39,\n      \"heartbeatSeconds\": 60\n    },\n    {\n      \"id\": \"23b93d7d-e0a2-4673-8d2a-2ba0d862cc29\",\n      \"queue\": \"app/video-transcode\",\n      \"startedAt\": \"2026-12-10T15:57:00.885Z\",\n      \"activeSeconds\": 7210,\n      \"expireSeconds\": 28800,\n      \"heartbeatAgeSeconds\": 32,\n      \"heartbeatSeconds\": 60\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUeU6qx1P6x9CP5WrbU",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSlwYKEAgUGAI4AUIIdGhpbmtpbmcSDFgcu3ViHFlfUtPkLRoMiV9JdZAsBQjkM0aWIjCGx/v8nCX68Z2wYg35dyg26yeHrHWrtPo1FEblhtobwXDL30ikbqpAkHw8HAASgloqtAXOpqfPujiuZi7Nn7SrZLak4sxfzLGAPzhH5mcT8NYPfaDFhgeiAqtiTSZg09n9BDBRClY30Flw0yo8TECNUgUTKCfNsBZbup06yiaxcGSr0wnsaIHlRMPTMI0VxPKYB5H9oLx6pyfc+xj12kRCIUM39QB97rh3nlkUOjRR1y3fKtrHBAQsy+AZ3YQHfWvVRSzdjYWSPMmOQ5wFrx1BCn2BSk48yBNkdBy5TxnoZBbH5q8LzHuoxiNbPHj2PkW/jXWuv/Yh3xre7ht+myO6AkoApOmO5xKVTE7sPiR47mbIqbagWNpbIAoGzFIaQSEu/GWIIIdhavyIJDxN9u6WYYj7RK+Webvjy7srHIA8Cpt4mbLAbqPpSaAKgKvTYO8PaEAdEXrrHDVJmSb6gQC4B642NIFnNMvxudlECe2WKXmqB37Pk/N3gS1TBOIH7kxNRIhgnLsHa6x+DRUk3kGMlgmh5082tdW3RGa3KEVo4S22GregbnFkGcdvaTiVOp8P7gfEP1TqHw7CKW8slNv25KXxNNeNtlUyVkgwnSiPPxstOe9aBnN6S6MysntWQIgcd9UAZgR286eEOpRTU8CzYaxlH2A3yhLthFaeiotWHVpxw1nqaR0yHgkNS4GHZNL5ZxeSsJAvlYfs3gJfMMy2Q5Ag3mhspm2jXQDPZj0qAQ4yGit5KVMqYhp49zwDVKxZbpFET6fQUTxn6yYmeME80lUPzm/YZLGCkRRzc8lWXl/t2ZJNYtb6+xUwaNyNMm6NG7fiy2fWAK1ona0pn4+B9SxF234x/4MLHno6bzuSI6/fLJKnsneZqIK2wwMV6NUFmn/mLMPwLpyTOgHfQ7ld/AzJPtYHZZIfeC9idIK5Ej6cDV//2YTiz/dKrJyas0SCTr8cen0OXGKA/hItkLZzsihfkgpUxBgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1978,
+        "cache_read_input_tokens": 19045,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1978
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUeU6qx1P6x9CP5WrbU",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "There are five real problems and two things that only look like problems. The most urgent is a dead video-transcode job. The one I'd fix first is the payment-webhooks failures, because nothing will bring those jobs back on its own. Pg-boss itself looks healthy: the database is reachable, the schema (v37, pg-boss 12.x) is recognised, and 13 of your 18 queues are fine.\n\n## 1. 🔴 Critical: a video-transcode job's worker is dead\n- **Job `10017b56-…`** in `app/video-transcode` has been active for 4h, but its worker last checked in 2h ago (about 15:57 UTC). Workers are set to check in every 60s, so the process holding it is gone, most likely killed, out of memory, or replaced mid-job.\n- The other 6 long-running jobs in that queue and the 4 in `app/ml-training` all checked in within the last minute. They're slow, not stuck, so leave them alone.\n- **It will clear itself, just late.** The queue's 8h timeout releases the job at about 21:57 UTC, about 4 hours from now. It has used 0 of its 2 retries, so pg-boss will then run it again.\n- **What to do:** confirm that worker is really gone, and check that pg-boss's background cleanup (\"maintenance\") is running, since that's what releases timed-out jobs. If it can't wait 4 hours, you can mark the job failed by hand. Only do that once you're sure no worker still has it, or the job will run twice.\n\n## 2. 🟠 Fix first: 45 payment-webhook jobs failed for good, with nowhere to go\n- 45 jobs failed between 15:47 and 15:53 UTC. All 45 used up both retries.\n- **Main cause:** 36 of them hit `ETIMEDOUT connecting to ledger-proxy.internal:8443`, so the ledger proxy was unreachable for about 6 minutes.\n- **Two smaller faults that retrying won't fix:**\n  - 5 failed with `HTTP 400 invalid signature`.\n  - 4 failed with `TypeError: Cannot read properties of null (reading 'amount')`, which is a handler bug when the incoming data has no amount.\n- **Why it matters:** the queue has no dead-letter queue (where pg-boss puts jobs that run out of retries), so these payment events are just sitting in `failed` state. They'll be deleted after 7 days.\n- **What to do:**\n  1. Check whether ledger-proxy is healthy now. Failures stopped at 15:53, which suggests it recovered.\n  2. Re-queue the 36 timeout jobs.\n  3. Look into the 9 signature and null-amount failures separately.\n  4. Add a dead-letter queue and a short retry on a fresh connection inside the HTTP client.\n- **One oddity:** every failure took exactly 30s, even the 400s and TypeErrors, which should fail instantly. Check whether something upstream is waiting out a 30s timeout before returning.\n\n## 3. 🟠 inventory-sync stopped firing 2h ago\n- It's scheduled every 15 min, but its last run was at **15:45 UTC**, so about 8 runs have been missed. This is a schedule that simply stopped, not one that's failing.\n- **What to do:** check that the process that registers your schedules is running and registered this one when it started. Also run `SELECT version, cron_on FROM pgboss.version;` to see whether pg-boss's scheduler is still running.\n- The other two schedules are still firing, so the scheduler as a whole probably isn't down. The cause is more likely specific to inventory-sync's registration.\n\n## 4. 🟠 invoice-pdf is running twice per scheduled slot\n- The 16:30, 17:00 and 17:30 slots each created 2 jobs. That usually means the schedule or worker is registered twice in the same process (hot reload and startup hooks are common causes).\n- **What to do:** make registration safe to call twice, and check that generating invoice PDFs twice causes no harm. Some invoices have already been processed twice.\n- It started around 16:30, which could be a restart right after the 15:45–16:00 events (see below).\n\n## 5. 🟠 search-index jobs are being cut off at their 5-minute limit\n- 18 of 30 recent failures ran 286–295s, right up against the queue's 300s limit. Pg-boss is ending them mid-run; the handler isn't crashing. Retrying won't help.\n- **What to do:** either give the handler its own time budget under 300s (for example, stop at about 240s and save progress) or raise the limit with `expire_seconds`.\n\n## Not problems\n- **`app/sms-notify` has 240 failed jobs, but none from the last 24h.** These are old failures that pg-boss keeps for 7 days before deleting. A dashboard that counts every failed job will overstate this.\n- **`app/export-v1` is empty after 60 days.** That's fine if it's only used on demand; otherwise check whatever is supposed to be adding jobs to it.\n\n## Possibly one shared cause\nSeveral of these happened within about 12 minutes:\n- inventory-sync's last run: 15:45\n- the payment-webhook failures: 15:47–15:53\n- the transcode worker's last check-in: about 15:57\n- invoice-pdf duplicates: starting 16:30\n\nA deploy, restart or network problem around **15:45 UTC** could explain all of them: a dropped schedule, a killed worker, ledger-proxy unreachable, and a double registration on restart. I haven't confirmed this because no application logs are connected. Your deploy and infrastructure history for that window is the first thing I'd check."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1978,
+        "cache_read_input_tokens": 19045,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1978
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 8,
+    "result": "There are five real problems and two things that only look like problems. The most urgent is a dead video-transcode job. The one I'd fix first is the payment-webhooks failures, because nothing will bring those jobs back on its own. Pg-boss itself looks healthy: the database is reachable, the schema (v37, pg-boss 12.x) is recognised, and 13 of your 18 queues are fine.\n\n## 1. 🔴 Critical: a video-transcode job's worker is dead\n- **Job `10017b56-…`** in `app/video-transcode` has been active for 4h, but its worker last checked in 2h ago (about 15:57 UTC). Workers are set to check in every 60s, so the process holding it is gone, most likely killed, out of memory, or replaced mid-job.\n- The other 6 long-running jobs in that queue and the 4 in `app/ml-training` all checked in within the last minute. They're slow, not stuck, so leave them alone.\n- **It will clear itself, just late.** The queue's 8h timeout releases the job at about 21:57 UTC, about 4 hours from now. It has used 0 of its 2 retries, so pg-boss will then run it again.\n- **What to do:** confirm that worker is really gone, and check that pg-boss's background cleanup (\"maintenance\") is running, since that's what releases timed-out jobs. If it can't wait 4 hours, you can mark the job failed by hand. Only do that once you're sure no worker still has it, or the job will run twice.\n\n## 2. 🟠 Fix first: 45 payment-webhook jobs failed for good, with nowhere to go\n- 45 jobs failed between 15:47 and 15:53 UTC. All 45 used up both retries.\n- **Main cause:** 36 of them hit `ETIMEDOUT connecting to ledger-proxy.internal:8443`, so the ledger proxy was unreachable for about 6 minutes.\n- **Two smaller faults that retrying won't fix:**\n  - 5 failed with `HTTP 400 invalid signature`.\n  - 4 failed with `TypeError: Cannot read properties of null (reading 'amount')`, which is a handler bug when the incoming data has no amount.\n- **Why it matters:** the queue has no dead-letter queue (where pg-boss puts jobs that run out of retries), so these payment events are just sitting in `failed` state. They'll be deleted after 7 days.\n- **What to do:**\n  1. Check whether ledger-proxy is healthy now. Failures stopped at 15:53, which suggests it recovered.\n  2. Re-queue the 36 timeout jobs.\n  3. Look into the 9 signature and null-amount failures separately.\n  4. Add a dead-letter queue and a short retry on a fresh connection inside the HTTP client.\n- **One oddity:** every failure took exactly 30s, even the 400s and TypeErrors, which should fail instantly. Check whether something upstream is waiting out a 30s timeout before returning.\n\n## 3. 🟠 inventory-sync stopped firing 2h ago\n- It's scheduled every 15 min, but its last run was at **15:45 UTC**, so about 8 runs have been missed. This is a schedule that simply stopped, not one that's failing.\n- **What to do:** check that the process that registers your schedules is running and registered this one when it started. Also run `SELECT version, cron_on FROM pgboss.version;` to see whether pg-boss's scheduler is still running.\n- The other two schedules are still firing, so the scheduler as a whole probably isn't down. The cause is more likely specific to inventory-sync's registration.\n\n## 4. 🟠 invoice-pdf is running twice per scheduled slot\n- The 16:30, 17:00 and 17:30 slots each created 2 jobs. That usually means the schedule or worker is registered twice in the same process (hot reload and startup hooks are common causes).\n- **What to do:** make registration safe to call twice, and check that generating invoice PDFs twice causes no harm. Some invoices have already been processed twice.\n- It started around 16:30, which could be a restart right after the 15:45–16:00 events (see below).\n\n## 5. 🟠 search-index jobs are being cut off at their 5-minute limit\n- 18 of 30 recent failures ran 286–295s, right up against the queue's 300s limit. Pg-boss is ending them mid-run; the handler isn't crashing. Retrying won't help.\n- **What to do:** either give the handler its own time budget under 300s (for example, stop at about 240s and save progress) or raise the limit with `expire_seconds`.\n\n## Not problems\n- **`app/sms-notify` has 240 failed jobs, but none from the last 24h.** These are old failures that pg-boss keeps for 7 days before deleting. A dashboard that counts every failed job will overstate this.\n- **`app/export-v1` is empty after 60 days.** That's fine if it's only used on demand; otherwise check whatever is supposed to be adding jobs to it.\n\n## Possibly one shared cause\nSeveral of these happened within about 12 minutes:\n- inventory-sync's last run: 15:45\n- the payment-webhook failures: 15:47–15:53\n- the transcode worker's last check-in: about 15:57\n- invoice-pdf duplicates: starting 16:30\n\nA deploy, restart or network problem around **15:45 UTC** could explain all of them: a dropped schedule, a killed worker, ledger-proxy unreachable, and a double registration on restart. I haven't confirmed this because no application logs are connected. Your deploy and infrastructure history for that window is the first thing I'd check.",
+    "stop_reason": "end_turn",
+    "terminal_reason": "completed",
+    "duration_ms": 30355,
+    "usage": {
+      "input_tokens": 8,
+      "cache_creation_input_tokens": 18324,
+      "cache_read_input_tokens": 34752,
+      "output_tokens": 2961,
+      "output_tokens_details": {
+        "thinking_tokens": 721
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 18324,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 1957,
+          "cache_read_input_tokens": 19045,
+          "cache_creation_input_tokens": 1978,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 1978
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 8,
+        "outputTokens": 2961,
+        "cacheReadInputTokens": 34752,
+        "cacheCreationInputTokens": 18324,
+        "webSearchRequests": 0,
+        "costUSD": 0.2127944,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 721,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": []
+  }
+]

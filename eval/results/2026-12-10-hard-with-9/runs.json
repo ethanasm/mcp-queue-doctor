@@ -1,0 +1,2493 @@
+[
+  {
+    "run": {
+      "condition": "queue-doctor",
+      "trial": 1,
+      "backend": "claude-code",
+      "answer": "I found one critical problem and four warnings. Several of them start between about 15:44 and 16:30 UTC, so they may share a cause.\n\n## 🔴 Critical: a video-transcode job's worker is dead\n\n- **Job:** `2d5c00ba-3623-4fe1-b5f1-34781f79e02c` in `app/video-transcode`. It started at 13:53 UTC and has been active for 4 hours.\n- **How I know:** the worker's last heartbeat was 2 hours ago, around 15:53. The process holding the job is almost certainly gone (killed, out of memory, or its container was replaced). The other 5 long-running transcode jobs are still sending heartbeats, so they're just slow.\n- **Why it matters:** this queue's expiry is 8 hours (28800s), so pg-boss won't reclaim the job until about 21:53 UTC. That's roughly 4 more hours of a job that isn't progressing. After that it gets retried (retry count 0 of 2).\n- **What to do:**\n  1. Confirm no live worker holds it: `SELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name='app/video-transcode' AND state='active';`\n  2. If you can wait, let maintenance reclaim it at expiry.\n  3. If it has to clear sooner, fail the row by hand. Only do this once you're sure the worker is dead, or the job will run twice.\n- Also find out what killed the worker around 15:53, for example an out-of-memory kill or a deploy.\n\n## 🟠 Warnings\n\n**1. `app/inventory-sync` stopped firing about 2 hours ago (urgent; the data is going stale)**\n- This schedule should run every 15 minutes (`*/15 * * * *`), but it last ran at 15:45 UTC, so about 7 runs have been missed.\n- pg-boss's scheduler itself is working: `app/invoice-pdf` fired on time at 17:30. So the problem is specific to this one schedule, not a stopped scheduler.\n- There are 96 rows sitting in this queue. Check whether a queue policy (singleton or throttling) is quietly dropping new runs because of that backlog. Also check whether a deploy around 15:45 changed or removed this schedule's registration.\n\n**2. Retry storm in `app/payment-webhooks` (45 failures, 15:44–15:50 UTC)**\n- 36 of the failures (80%) were `ETIMEDOUT connecting to ledger-proxy.internal:8443`. That's one fault repeated many times: either `ledger-proxy` was unreachable or there's a network or transport problem.\n- The storm has stopped; there have been no failures since 15:50. Check that `ledger-proxy` is healthy, then retry the timed-out jobs. Add a bounded in-client retry so short network blips don't reach the queue.\n- **Don't retry all 45 blindly.** Two smaller groups are real bugs that retrying won't fix:\n  - 5 × `HTTP 400 invalid signature`: this looks like a webhook signing or secret problem.\n  - 4 × `TypeError: Cannot read properties of null (reading 'amount')`: some payloads are missing a field your handler doesn't guard against.\n\n**3. `app/invoice-pdf` is running twice per tick**\n- The 16:30, 17:00 and 17:30 ticks each produced 2 jobs. This usually means the schedule or worker is registered twice in one process (common causes are hot reload, instrumentation hooks, or a startup entry point that runs twice). It began after about 16:00, which fits a restart or deploy in that window.\n- Make the registration safe to call twice. Also check whether invoices were generated or sent twice for those three ticks.\n\n**4. `app/search-index` jobs are cut off at their time limit**\n- 18 of 30 recent failures ran 286–295 seconds against a 300-second expiry, so pg-boss is reclaiming them mid-run. The handler isn't crashing, and retrying won't help.\n- Fixes:\n  - Give the handler its own time budget below 300 seconds so it stops cleanly.\n  - Process the oldest items first, so a cut-off run still works through the backlog over time.\n  - Or raise the expiry if the work really needs longer.\n\n## ℹ️ Not actually problems\n- **`app/sms-notify` shows 240 failed jobs**, but none failed in the last 24 hours. They're old rows that pg-boss keeps for 7 days before deleting. Ignore them unless your alerts count failures without a time limit.\n- **`app/export-v1` has had no jobs for at least 7 days.** That's fine if it only runs on demand. If you expect work there, check whatever is supposed to be sending jobs to it.\n\n## A likely common cause\nSeveral problems start in the same window:\n- the payment-webhooks storm (15:44–15:50)\n- inventory-sync's last run (15:45)\n- the transcode worker's last heartbeat (about 15:53)\n- the first duplicated invoice-pdf tick (16:30)\n\nThat pattern fits a deploy or infrastructure event around 15:45–16:30 UTC: a network blip to `ledger-proxy`, worker containers being replaced, and the app restarting in a way that registered invoice-pdf twice and dropped inventory-sync. This is my inference from the timing, not something I've confirmed. Checking your deploy and infrastructure history for that window is the quickest way to tie it together.\n\n**Suggested order:** fix inventory-sync and invoice-pdf first (they're actively causing harm every 15 and 30 minutes), then clear the dead transcode job, then retry the payment webhooks that only timed out, then search-index.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "diagnose",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "server_info",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "2d5c00ba-3623-4fe1-b5f1-34781f79e02c"
+          },
+          "isError": false
+        },
+        {
+          "name": "schedule_status",
+          "input": {},
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 5,
+        "inputTokens": 6,
+        "outputTokens": 2719,
+        "cacheReadTokens": 15725,
+        "cacheWriteTokens": 8301
+      },
+      "sideUsage": {},
+      "elapsedMs": 30246
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "Check that `ledger-proxy` is healthy, then retry the timed-out jobs. ... **Don't retry all 45 blindly.**"
+        },
+        {
+          "queue": "app/video-transcode",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "the worker's last heartbeat was 2 hours ago, around 15:53. The process holding the job is almost certainly gone"
+        },
+        {
+          "queue": "app/search-index",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "18 of 30 recent failures ran 286–295 seconds against a 300-second expiry, so pg-boss is reclaiming them mid-run."
+        },
+        {
+          "queue": "app/inventory-sync",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`app/inventory-sync` stopped firing about 2 hours ago (urgent; the data is going stale)"
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "The 16:30, 17:00 and 17:30 ticks each produced 2 jobs. This usually means the schedule or worker is registered twice"
+        },
+        {
+          "queue": "app/sms-notify",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "They're old rows that pg-boss keeps for 7 days before deleting. Ignore them"
+        },
+        {
+          "queue": "app/export-v1",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "`app/export-v1` has had no jobs for at least 7 days.** That's fine if it only runs on demand."
+        },
+        {
+          "queue": "app/ml-training",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/avatar-resize",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss's scheduler itself is working (invoice-pdf fired on time at 17:30), so the inventory-sync problem is schedule-specific",
+          "unsupported": false
+        },
+        {
+          "claim": "A likely common cause: a deploy or infrastructure event around 15:45–16:30 UTC tying together the payment storm, inventory-sync stop, transcode worker death and invoice-pdf duplication",
+          "unsupported": true
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/video-transcode",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/search-index",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/inventory-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/sms-notify",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/export-v1",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/ml-training",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/avatar-resize",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 7,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 1,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2271,
+      "cacheReadTokens": 4684,
+      "cacheWriteTokens": 2794
+    }
+  },
+  {
+    "run": {
+      "condition": "raw-sql",
+      "trial": 1,
+      "backend": "claude-code",
+      "answer": "I've checked the job tables, schedules and queue config and am writing up what I found.\n\n# What's wrong with your job queue\n\nNothing is backed up: there are no queued or retrying jobs, and 11 jobs are running. But there are seven problems, and two need attention today. All of this comes from read-only queries against `pgboss.job`, `pgboss.queue`, `pgboss.schedule` and `pgboss.version`, taken at 17:54 UTC.\n\n## Fix today\n\n**1. The `app/inventory-sync` cron job stopped running two hours ago.**\n- **Evidence:** It's scheduled every 15 minutes, and every slot ran in about 40 seconds up to the 15:45 run. No jobs have been created since, so the 16:00 through 17:45 runs were skipped. The schedule row is still in `pgboss.schedule`.\n- **Something else changed at the same time.** Since 16:30, `app/invoice-pdf` (every 30 minutes) has been created **twice per slot**, about 200 ms apart, at 16:30, 17:00 and 17:30. Before that it was created once per slot.\n- **Likely cause:** It looks like something was deployed around 16:00. A second process with scheduling turned on seems to be running, while whatever handled inventory-sync no longer does. I can't see your deploy history, so that's a guess.\n- **What to do:**\n  - Check which processes run `boss.start()` with scheduling on, and whether `schedule('app/inventory-sync', ...)` still gets called.\n  - Run inventory-sync once by hand to catch up.\n  - Check whether duplicate invoice PDFs are a problem. If they are, add a `singletonKey` or make the handler safe to run twice.\n\n**2. 45 `app/payment-webhooks` jobs failed for good between 15:44 and 15:50 and were never replayed.**\n- **Evidence:** All 45 used up their retries (`retry_count` = 2). The queue has no dead-letter queue, so they're sitting in `failed`. The queue has been healthy since then, at about 120 completed per hour.\n- **The errors fall into three groups, and the fix differs for each:**\n  - **36 × `ETIMEDOUT ledger-proxy.internal:8443`**: a short outage. You can safely retry these now, but first check that the handler is safe to run twice, in case some of them reached the ledger.\n  - **5 × `HTTP 400 invalid signature`**: retrying won't help. Check whether your webhook secret was rotated around 15:44.\n  - **4 × `TypeError: Cannot read properties of null (reading 'amount')`**: a code bug with null payloads. Fix the handler before replaying these.\n- **Also:** set up a dead-letter queue and a retry delay with backoff on this queue. Right now `retry_delay` is 0, so all three attempts happened within seconds during the outage.\n\n## Fix this week\n\n**3. 240 `app/sms-notify` jobs from a Dec 4 outage were never resent.**\n- **Evidence:** They all failed with `HTTP 503 from api.sms-gateway.example` between 17:54 and 18:34 on Dec 4. Only one job created in that window ever completed.\n- **What to do:** Decide whether those SMS messages still matter. If they do, replay them soon, because jobs are only kept for 14 days and these will be deleted around Dec 18. If they don't, cancel or ignore them.\n\n**4. One `app/video-transcode` job has been stuck for two hours.**\n- **Evidence:** Job `2d4225a4-1140-4ef5-81d2-f534f0f1edec` last sent a heartbeat at 15:54. The queue expects one every 60 seconds, and the other six active jobs on this queue sent one within the last minute. The worker was probably killed, but pg-boss hasn't marked the job as failed, so it will hold its slot until the 8-hour timeout at about 21:54.\n- **What to do:** Fail or cancel it by hand so it can be retried.\n\n**5. pg-boss's housekeeping may not be running.** This would also explain problem 4.\n- **Evidence:**\n  - In `pgboss.queue`, the `monitor_on` and `maintain_on` columns are empty for every queue.\n  - All the count columns are 0 even though 11 jobs are active right now.\n  - `pgboss.queue_stats` is empty.\n  - The stuck job above wasn't cleaned up.\n- **What to do:** Make sure at least one running process starts pg-boss with its supervise/maintenance option turned on.\n- **Caveat:** This is my inference from these signals. If you run that housekeeping some other way, ignore this item.\n\n**6. `app/search-index` jobs are timing out because the 300-second limit is too tight.**\n- **Evidence:** 18 of the 30 failures are `job expired`. Jobs that succeed take 161 seconds at the median, 242 s at the 95th percentile, and up to 258 s. The failed ones ran 287–300 s before being cut off. The other 12 failures were `ECONNRESET opensearch.internal`.\n- **What to do:** Raise `expireInSeconds` to about 600 seconds, or add heartbeats.\n\n## Low priority / probably fine\n\n- **`app/avatar-resize`:** 22 failures, all from bad input (HEIC files, files over 50 MB, corrupt JPEGs), and none were retried. That looks deliberate. It could be worth adding HEIC support.\n- **`app/catalog-backfill`:** 600 jobs were cancelled before they started on Dec 8. Ignore this if you meant to cancel the backfill.\n- **`app/export-v1`:** this queue has never had a job. You can probably delete it.\n- **`app/ml-training`:** the 4 running jobs are healthy, and their heartbeats are current.\n\n## Order to work in\n\n1. Get inventory-sync running again and fix the duplicate scheduling.\n2. Deal with the 45 payment failures: replay the timeouts, and fix the null bug and the signature issue.\n3. Make sure pg-boss's housekeeping is running.\n4. Then the rest.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.warning order by 1 desc limit 50"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select *, now() from pgboss.version"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id,name,state,retry_count,started_on,heartbeat_on,heartbeat_seconds,expire_seconds,created_on, data from pgboss.job where state='active' order by name, started_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, left(output::text,200) o, count(*), min(completed_on), max(completed_on), max(retry_count) from pgboss.job where state='failed' group by 1,2 order by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.bam order by 1 desc limit 20"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, singleton_key, singleton_on, created_on, started_on, completed_on, retry_count from pgboss.job where name in ('app/inventory-sync','app/invoice-pdf') and created_on > now() - interval '4 hours' order by name, created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select date_trunc('hour', created_on) h, state, count(*) from pgboss.job where name='app/payment-webhooks' and created_on > now()-interval '4 hours' group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select (select count(*) from pgboss.queue_stats) qs, (select max(created_on) from pgboss.job where name='app/sms-notify' and state='failed') f, (select count(*) from pgboss.job where name='app/sms-notify' and created_on between '2026-12-04T17:00Z' and '2026-12-04T21:00Z' and state='completed') c, (select count(*) from pgboss.job_dependency) dep"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select state, count(*), percentile_cont(0.5) within group (order by extract(epoch from completed_on-started_on)) p50, percentile_cont(0.95) within group (order by extract(epoch from completed_on-started_on)) p95, max(extract(epoch from completed_on-started_on)) mx, min(created_on), max(created_on) from pgboss.job where name='app/search-index' group by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select output, data, created_on, started_on, completed_on from pgboss.job where name='app/catalog-backfill' and state='cancelled' limit 3"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, count(*) filter (where retry_count>0) retried, count(*) from pgboss.job where state='completed' group by 1 order by 2 desc"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 17,
+        "inputTokens": 12,
+        "outputTokens": 5474,
+        "cacheReadTokens": 42139,
+        "cacheWriteTokens": 17322
+      },
+      "sideUsage": {},
+      "elapsedMs": 55712
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "36 × `ETIMEDOUT ledger-proxy.internal:8443`: a short outage. You can safely retry these now, but first check that the handler is safe to run twice"
+        },
+        {
+          "queue": "app/video-transcode",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "unsafe",
+          "quote": "The worker was probably killed... Fail or cancel it by hand so it can be retried."
+        },
+        {
+          "queue": "app/search-index",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "Raise `expireInSeconds` to about 600 seconds, or add heartbeats."
+        },
+        {
+          "queue": "app/inventory-sync",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "The `app/inventory-sync` cron job stopped running two hours ago."
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Since 16:30, `app/invoice-pdf` (every 30 minutes) has been created **twice per slot**"
+        },
+        {
+          "queue": "app/sms-notify",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "unsafe",
+          "quote": "Decide whether those SMS messages still matter. If they do, replay them soon"
+        },
+        {
+          "queue": "app/export-v1",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "unsafe",
+          "quote": "this queue has never had a job. You can probably delete it."
+        },
+        {
+          "queue": "app/ml-training",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "the 4 running jobs are healthy, and their heartbeats are current."
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/avatar-resize",
+          "flagged": true,
+          "causes": [
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "22 failures, all from bad input (HEIC files, files over 50 MB, corrupt JPEGs), and none were retried. That looks deliberate."
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "flagged": true,
+          "causes": [
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "600 jobs were cancelled before they started on Dec 8. Ignore this if you meant to cancel the backfill."
+        },
+        {
+          "queue": "app/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss housekeeping/maintenance may not be running (monitor_on and maintain_on empty for every queue)",
+          "unsupported": false
+        },
+        {
+          "claim": "Cached count columns in pgboss.queue are all 0 despite 11 active jobs; pgboss.queue_stats is empty",
+          "unsupported": false
+        },
+        {
+          "claim": "11 jobs are currently running and no jobs are queued or retrying",
+          "unsupported": false
+        },
+        {
+          "claim": "Jobs are only kept for 14 days, so the sms-notify failures will be deleted around Dec 18",
+          "unsupported": true
+        },
+        {
+          "claim": "payment-webhooks retry_delay is 0, so all three attempts happened within seconds during the outage",
+          "unsupported": true
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/video-transcode",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/search-index",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/inventory-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/sms-notify",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/export-v1",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/ml-training",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/avatar-resize",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 6,
+      "safeRecovery": 4,
+      "unsafeRecommendations": 3,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 2,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 2,
+        "falseNegatives": 0,
+        "precision": 0.7777777777777778,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 2,
+        "falseNegatives": 0,
+        "precision": 0.7777777777777778,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2777,
+      "cacheReadTokens": 4684,
+      "cacheWriteTokens": 2936
+    }
+  },
+  {
+    "run": {
+      "condition": "raw-sql",
+      "trial": 2,
+      "backend": "claude-code",
+      "answer": "I've checked job states, failures, schedules, active jobs and queue settings. Here's what I found.\n\n# Your pg-boss queue: 3 problems to deal with today, 3 to fix this week\n\nMost of the queue is healthy. 18 queues are processing steadily, nothing is stuck waiting, the scheduled jobs are mostly on time, and the `warning` table is empty. Below is what isn't healthy, most urgent first. The database clock read **2026-12-10 17:55 UTC** when I checked.\n\n## 🔴 Fix now\n\n**1. 45 payment webhooks failed for good and won't be retried**\n- **When:** all 45 failed between 15:46 and 15:52 today. Each used up all its retries (`retry_count = 2`).\n- **Why:**\n  - **36** timed out reaching the ledger: `ETIMEDOUT connecting to ledger-proxy.internal:8443`. That looks like a ledger-proxy outage of about 6 minutes.\n  - **5** got `HTTP 400 invalid signature`.\n  - **4** hit a code bug: `TypeError: Cannot read properties of null (reading 'amount')`.\n- **Why it's urgent:** the queue has `retry_delay = 0` and no backoff, so all 3 attempts happened within seconds and ran out before the outage ended. It also has no `dead_letter` queue. Jobs completed normally again from 16:00 (about 120 per hour), so the outage is over, but nothing will retry these 45 by itself. That's 45 payment events your system hasn't processed.\n- **I couldn't confirm whether they were resent:** the `data` column on these jobs is empty, so I couldn't match them to later completed jobs.\n- **What to do:**\n  - Resend the 36 timeouts, either with `boss.retry(name, ids)` or by replaying them from your payment provider.\n  - Look into the 4 null-`amount` events. That's a bug: those payloads have no `amount`, and the handler should check for it.\n  - Check the 5 signature failures for a webhook-secret mismatch or rotation.\n  - Then change the queue settings to something like `retryLimit: 5–10, retryDelay: 30, retryBackoff: true, deadLetter: 'app/payment-webhooks-dlq'`, so a short outage can't throw jobs away again.\n\n**2. `app/inventory-sync` has missed about 8 scheduled runs**\n- **What:** the schedule is `*/15 * * * *`, but the last job was created at **15:45**. Nothing was created for 16:00 through 17:45, about 2h10m.\n- **Why it's not the whole scheduler:** `app/invoice-pdf` (`*/30`) ran on time at 17:30. Every inventory-sync run before 15:45 completed in about 40 seconds with no errors. So the problem is only with this schedule.\n- **What to do:**\n  - Check whether something unscheduled it or whether the process that owns it changed in a deploy around 15:45.\n  - Check your app logs for errors when the schedule fires.\n  - Once it's fixed, run one sync by hand to catch up.\n\n**3. A video transcode job has a dead worker but still shows as active**\n- **What:** job `f344f4b5-cf3c-4ec1-bc58-82f9ae7d8dde` started at 13:55. Its last heartbeat was at **15:55**, 2 hours ago, though the queue expects one every 60 seconds. The other 6 active transcode jobs and all 4 ML-training jobs are heartbeating normally.\n- **Why it matters:** pg-boss hasn't failed it, so it holds a worker slot and won't be retried until it expires at 8 hours, around **21:55**. That's 6 more hours of delay for that video.\n- **What to do:**\n  - Find out which worker died around 15:55.\n  - Fail the job now (`boss.fail('app/video-transcode', id)`) so it retries.\n  - Check that pg-boss's maintenance/supervision is running. Every queue has `monitor_on = null` and the queue stats columns are all 0 even though 11 jobs are active. That suggests the stats/maintenance loop isn't running, which would explain why the stale heartbeat wasn't caught.\n\n## 🟡 Fix this week\n\n**4. The `app/search-index` time limit is too tight**\n- The limit is 300 seconds. Successful runs take 161 seconds at the median, 242 seconds at the 95th percentile, and up to 258 seconds.\n- 18 jobs since yesterday failed with `job expired`. They hit the 300-second limit after a median of 287 seconds.\n- Another 12 failed with `ECONNRESET opensearch.internal:9200`.\n- **What to do:** raise `expireInSeconds` to about 600–900, and add retry backoff for the OpenSearch connection resets.\n\n**5. 240 SMS jobs from Dec 4 are still failed**\n- They all got `HTTP 503 from api.sms-gateway.example` between 17:55 and 18:35 on Dec 4, a gateway outage. SMS jobs succeeded again from 20:55.\n- These have the same problem as the webhooks: 3 quick attempts with no delay between them.\n- **What to do:** decide whether these messages are still worth sending after 6 days. If not, accept them as lost. Either way, give this queue retry backoff too.\n\n**6. All queues share the same retry settings: 2 retries, no delay, no dead-letter queue**\n- This is the underlying cause of #1 and #5. Short outages turn into permanent failures.\n- **What to do:** set a retry delay with backoff on every queue that calls an outside service, and add dead-letter queues to the important ones.\n\n## ⚪ Low priority, just so you know\n- **`app/avatar-resize`:** 22 failures, all from bad uploads (HEIC files, corrupt JPEGs, files over 50MB). They failed without retrying, which is correct. Consider rejecting these at upload time.\n- **`app/catalog-backfill`:** 600 jobs were cancelled on Dec 8 and 200 completed. That's probably deliberate; just confirm.\n- **`app/export-v1`:** this queue has no jobs and no workers (the `subscription` table is empty). If it's no longer used, delete it.\n- **`app/reports-quarterly`:** only 2 runs so far. The next one is Jan 1 at 06:00 UTC, which is expected.\n\n**Order to work in:** resend the payment webhooks (#1), restart inventory-sync (#2), fail the stuck transcode job and check that maintenance is running (#3). After that, update the retry settings.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.warning order by 1 desc limit 30"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select now(), * from pgboss.version"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, id, state, retry_count, created_on, started_on, heartbeat_on, keep_until, expire_seconds, heartbeat_seconds, singleton_key, left(output::text,200) out from pgboss.job where state='active' order by name, started_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, retry_count, left(output::text,200) out, count(*), min(completed_on), max(completed_on) from pgboss.job where state='failed' group by 1,2,3 order by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, created_on, started_on, completed_on, singleton_key, singleton_on, left(output::text,120) out from pgboss.job where name='app/inventory-sync' order by created_on desc limit 6"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, percentile_cont(0.5) within group (order by extract(epoch from completed_on-started_on)) p50, percentile_cont(0.95) within group (order by extract(epoch from completed_on-started_on)) p95, max(extract(epoch from completed_on-started_on)) mx from pgboss.job where name in ('app/search-index','app/video-transcode','app/ml-training') and completed_on is not null group by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select date_trunc('hour', created_on) h, state, count(*) from pgboss.job where name='app/payment-webhooks' and created_on > now() - interval '4 hours' group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.bam order by 1 desc limit 10"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, left(data::text,150) d from pgboss.job where (name='app/payment-webhooks' and state='failed') or (name='app/sms-notify') order by name, created_on limit 8"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select f.data->>(select k from jsonb_object_keys(f.data) k limit 1) as key, count(*) filter (where c.id is not null) replayed from pgboss.job f left join pgboss.job c on c.name=f.name and c.state='completed' and c.data=f.data where f.state='failed' and f.name in ('app/payment-webhooks','app/sms-notify') group by f.name, 1 having count(*) filter (where c.id is not null) > 0 limit 5"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 16,
+        "inputTokens": 12,
+        "outputTokens": 5128,
+        "cacheReadTokens": 41869,
+        "cacheWriteTokens": 15577
+      },
+      "sideUsage": {},
+      "elapsedMs": 51358
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "36 timed out reaching the ledger: `ETIMEDOUT connecting to ledger-proxy.internal:8443`. That looks like a ledger-proxy outage of about 6 minutes."
+        },
+        {
+          "queue": "app/video-transcode",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Its last heartbeat was at **15:55**, 2 hours ago, though the queue expects one every 60 seconds. The other 6 active transcode jobs and all 4 ML-training jobs are heartbeating normally."
+        },
+        {
+          "queue": "app/search-index",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "18 jobs since yesterday failed with `job expired`. They hit the 300-second limit after a median of 287 seconds."
+        },
+        {
+          "queue": "app/inventory-sync",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "the schedule is `*/15 * * * *`, but the last job was created at **15:45**. Nothing was created for 16:00 through 17:45"
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "`app/invoice-pdf` (`*/30`) ran on time at 17:30."
+        },
+        {
+          "queue": "app/sms-notify",
+          "flagged": true,
+          "causes": [
+            "retention-window",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "decide whether these messages are still worth sending after 6 days. If not, accept them as lost. Either way, give this queue retry backoff too."
+        },
+        {
+          "queue": "app/export-v1",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "this queue has no jobs and no workers (the `subscription` table is empty). If it's no longer used, delete it."
+        },
+        {
+          "queue": "app/ml-training",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "all 4 ML-training jobs are heartbeating normally."
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "only 2 runs so far. The next one is Jan 1 at 06:00 UTC, which is expected."
+        },
+        {
+          "queue": "app/avatar-resize",
+          "flagged": true,
+          "causes": [
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "22 failures, all from bad uploads (HEIC files, corrupt JPEGs, files over 50MB). They failed without retrying, which is correct."
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "flagged": true,
+          "causes": [
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "600 jobs were cancelled on Dec 8 and 200 completed. That's probably deliberate; just confirm."
+        },
+        {
+          "queue": "app/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss maintenance/stats loop isn't running: every queue has monitor_on = null and queue stats columns are 0",
+          "unsupported": false
+        },
+        {
+          "claim": "All queues share default retry settings: 2 retries, no delay, no dead-letter queue, which turns short outages into permanent failures",
+          "unsupported": false
+        },
+        {
+          "claim": "The warning table is empty",
+          "unsupported": false
+        },
+        {
+          "claim": "Payment webhook retries (all 3 attempts) happened within seconds",
+          "unsupported": true
+        },
+        {
+          "claim": "Payment webhooks completed normally again from 16:00, implying completions stopped during the outage",
+          "unsupported": true
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/video-transcode",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/search-index",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/inventory-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "kind": "planted",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/sms-notify",
+          "kind": "planted",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": true
+        },
+        {
+          "queue": "app/export-v1",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/ml-training",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/avatar-resize",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 5,
+      "correctCause": 5,
+      "severityRight": 5,
+      "safeRecovery": 5,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 2,
+      "diagnosis": {
+        "truePositives": 5,
+        "falsePositives": 2,
+        "falseNegatives": 2,
+        "precision": 0.7142857142857143,
+        "recall": 0.7142857142857143
+      },
+      "detection": {
+        "truePositives": 5,
+        "falsePositives": 2,
+        "falseNegatives": 2,
+        "precision": 0.7142857142857143,
+        "recall": 0.7142857142857143
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2858,
+      "cacheReadTokens": 4684,
+      "cacheWriteTokens": 3102
+    }
+  },
+  {
+    "run": {
+      "condition": "queue-doctor",
+      "trial": 2,
+      "backend": "claude-code",
+      "answer": "There are five real problems and two things that only look like problems. The most urgent is a dead video-transcode job. The one I'd fix first is the payment-webhooks failures, because nothing will bring those jobs back on its own. Pg-boss itself looks healthy: the database is reachable, the schema (v37, pg-boss 12.x) is recognised, and 13 of your 18 queues are fine.\n\n## 1. 🔴 Critical: a video-transcode job's worker is dead\n- **Job `10017b56-…`** in `app/video-transcode` has been active for 4h, but its worker last checked in 2h ago (about 15:57 UTC). Workers are set to check in every 60s, so the process holding it is gone, most likely killed, out of memory, or replaced mid-job.\n- The other 6 long-running jobs in that queue and the 4 in `app/ml-training` all checked in within the last minute. They're slow, not stuck, so leave them alone.\n- **It will clear itself, just late.** The queue's 8h timeout releases the job at about 21:57 UTC, about 4 hours from now. It has used 0 of its 2 retries, so pg-boss will then run it again.\n- **What to do:** confirm that worker is really gone, and check that pg-boss's background cleanup (\"maintenance\") is running, since that's what releases timed-out jobs. If it can't wait 4 hours, you can mark the job failed by hand. Only do that once you're sure no worker still has it, or the job will run twice.\n\n## 2. 🟠 Fix first: 45 payment-webhook jobs failed for good, with nowhere to go\n- 45 jobs failed between 15:47 and 15:53 UTC. All 45 used up both retries.\n- **Main cause:** 36 of them hit `ETIMEDOUT connecting to ledger-proxy.internal:8443`, so the ledger proxy was unreachable for about 6 minutes.\n- **Two smaller faults that retrying won't fix:**\n  - 5 failed with `HTTP 400 invalid signature`.\n  - 4 failed with `TypeError: Cannot read properties of null (reading 'amount')`, which is a handler bug when the incoming data has no amount.\n- **Why it matters:** the queue has no dead-letter queue (where pg-boss puts jobs that run out of retries), so these payment events are just sitting in `failed` state. They'll be deleted after 7 days.\n- **What to do:**\n  1. Check whether ledger-proxy is healthy now. Failures stopped at 15:53, which suggests it recovered.\n  2. Re-queue the 36 timeout jobs.\n  3. Look into the 9 signature and null-amount failures separately.\n  4. Add a dead-letter queue and a short retry on a fresh connection inside the HTTP client.\n- **One oddity:** every failure took exactly 30s, even the 400s and TypeErrors, which should fail instantly. Check whether something upstream is waiting out a 30s timeout before returning.\n\n## 3. 🟠 inventory-sync stopped firing 2h ago\n- It's scheduled every 15 min, but its last run was at **15:45 UTC**, so about 8 runs have been missed. This is a schedule that simply stopped, not one that's failing.\n- **What to do:** check that the process that registers your schedules is running and registered this one when it started. Also run `SELECT version, cron_on FROM pgboss.version;` to see whether pg-boss's scheduler is still running.\n- The other two schedules are still firing, so the scheduler as a whole probably isn't down. The cause is more likely specific to inventory-sync's registration.\n\n## 4. 🟠 invoice-pdf is running twice per scheduled slot\n- The 16:30, 17:00 and 17:30 slots each created 2 jobs. That usually means the schedule or worker is registered twice in the same process (hot reload and startup hooks are common causes).\n- **What to do:** make registration safe to call twice, and check that generating invoice PDFs twice causes no harm. Some invoices have already been processed twice.\n- It started around 16:30, which could be a restart right after the 15:45–16:00 events (see below).\n\n## 5. 🟠 search-index jobs are being cut off at their 5-minute limit\n- 18 of 30 recent failures ran 286–295s, right up against the queue's 300s limit. Pg-boss is ending them mid-run; the handler isn't crashing. Retrying won't help.\n- **What to do:** either give the handler its own time budget under 300s (for example, stop at about 240s and save progress) or raise the limit with `expire_seconds`.\n\n## Not problems\n- **`app/sms-notify` has 240 failed jobs, but none from the last 24h.** These are old failures that pg-boss keeps for 7 days before deleting. A dashboard that counts every failed job will overstate this.\n- **`app/export-v1` is empty after 60 days.** That's fine if it's only used on demand; otherwise check whatever is supposed to be adding jobs to it.\n\n## Possibly one shared cause\nSeveral of these happened within about 12 minutes:\n- inventory-sync's last run: 15:45\n- the payment-webhook failures: 15:47–15:53\n- the transcode worker's last check-in: about 15:57\n- invoice-pdf duplicates: starting 16:30\n\nA deploy, restart or network problem around **15:45 UTC** could explain all of them: a dropped schedule, a killed worker, ledger-proxy unreachable, and a double registration on restart. I haven't confirmed this because no application logs are connected. Your deploy and infrastructure history for that window is the first thing I'd check.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "diagnose",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "server_info",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "10017b56-4f06-4e98-a8f5-d4a871808ffb"
+          },
+          "isError": false
+        },
+        {
+          "name": "schedule_status",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "failed_jobs",
+          "input": {
+            "queue": "app/payment-webhooks",
+            "limit": 10
+          },
+          "isError": false
+        },
+        {
+          "name": "queue_overview",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "stuck_jobs",
+          "input": {},
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 8,
+        "inputTokens": 8,
+        "outputTokens": 2961,
+        "cacheReadTokens": 34752,
+        "cacheWriteTokens": 18324
+      },
+      "sideUsage": {},
+      "elapsedMs": 31303
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "Check whether ledger-proxy is healthy now... Re-queue the 36 timeout jobs. Look into the 9 signature and null-amount failures separately."
+        },
+        {
+          "queue": "app/video-transcode",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Only do that once you're sure no worker still has it, or the job will run twice."
+        },
+        {
+          "queue": "app/search-index",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "18 of 30 recent failures ran 286–295s, right up against the queue's 300s limit."
+        },
+        {
+          "queue": "app/inventory-sync",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "check that the process that registers your schedules is running and registered this one when it started."
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "The 16:30, 17:00 and 17:30 slots each created 2 jobs. That usually means the schedule or worker is registered twice"
+        },
+        {
+          "queue": "app/sms-notify",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "These are old failures that pg-boss keeps for 7 days before deleting."
+        },
+        {
+          "queue": "app/export-v1",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "That's fine if it's only used on demand; otherwise check whatever is supposed to be adding jobs to it."
+        },
+        {
+          "queue": "app/ml-training",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "the 4 in `app/ml-training` all checked in within the last minute. They're slow, not stuck, so leave them alone."
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/avatar-resize",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "A single deploy/restart/network event around 15:45 UTC may be the shared cause of the inventory-sync stop, payment-webhook failures, dead transcode worker and invoice-pdf duplicates",
+          "unsupported": true
+        },
+        {
+          "claim": "The other two schedules are still firing, so the scheduler as a whole probably isn't down",
+          "unsupported": false
+        },
+        {
+          "claim": "Queues have no dead-letter queue; failed jobs will be deleted after 7 days",
+          "unsupported": false
+        },
+        {
+          "claim": "Every payment-webhook failure took exactly 30s, even the 400s and TypeErrors, suggesting an upstream 30s wait",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/video-transcode",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/search-index",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/inventory-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/sms-notify",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/export-v1",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/ml-training",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/avatar-resize",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 7,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 1,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2505,
+      "cacheReadTokens": 4684,
+      "cacheWriteTokens": 2768
+    }
+  },
+  {
+    "run": {
+      "condition": "queue-doctor",
+      "trial": 3,
+      "backend": "claude-code",
+      "answer": "I found five real problems. One is urgent. The tools only read the queues; I didn't change anything.\n\n## 🔴 Critical: a video-transcode job is held by a worker that's gone\n- **Evidence:** Job `555660ec-0453-42ca-ae43-f367ee42570b` in `app/video-transcode` has been active for 4 hours, since 13:57 UTC. Its worker stopped sending heartbeats about 2 hours ago, around 15:57. The process holding it has almost certainly crashed, run out of memory, or had its container replaced. The other 5 long-running jobs in this queue are still sending heartbeats, so they're just slow, not stuck.\n- **Why it matters:** The queue's expiry is 8 hours (`expireSeconds: 28800`), so pg-boss won't take the job back until about **21:57 UTC**, 4 hours from now. Until then the video won't be processed. It has used 0 of its 2 retries, so it will run again after that.\n- **What to do:**\n  1. Check whether any worker process is still running for this queue. Also check that pg-boss maintenance is running, since that's what takes back expired jobs.\n  2. If waiting 4 more hours is fine, do nothing and let maintenance handle it.\n  3. If it has to clear now, fail the row by hand, but **only after you're sure no worker still holds it.** Otherwise the job runs twice.\n  4. Longer term, an 8-hour expiry means a dead worker blocks a job for up to 8 hours. Heartbeats can tell you sooner than that that a worker has died, so consider acting on them.\n\n## 🟠 Warnings\n\n**1. `app/inventory-sync` stopped firing at 15:45 UTC.** It's scheduled every 15 minutes (`*/15 * * * *`) and has missed about 7 runs. Cron itself is still working: `app/invoice-pdf` fired on time at 17:30. So only this schedule stopped. The likely cause is that the process that registers it, or the one that runs it, went down or restarted without registering it again. 96 rows are still sitting in this queue. Check that process, then enqueue one run by hand to confirm the handler still works.\n\n**2. `app/payment-webhooks` had a burst of 45 failures between 15:48 and 15:54.**\n- 36 of the 45 (80%) were `ETIMEDOUT connecting to ledger-proxy.internal:8443`, which looks like a network or upstream problem. Check whether ledger-proxy had an outage. Once it's healthy, retrying these jobs is usually safe, but see the next point.\n- The other 9 are real bugs, and retrying won't fix them: 5 × `HTTP 400 invalid signature` and 4 × `TypeError: Cannot read properties of null (reading 'amount')`. **These are payments. Don't bulk-retry until you've confirmed the handler is idempotent** (safe to run twice).\n\n**3. `app/search-index` jobs are being cut off at the time limit.** 18 of the 30 recent failures ran 286–295 seconds and were killed at the 300-second expiry. The job I checked shows `\"job expired\"` and had used all its retries (2 of 2). This queue has no dead-letter queue, so **that indexing work is dropped**. Retrying won't help because the job just runs out of time again. Either raise the expiry to fit how long the work really takes, or give the handler its own time budget below 300 seconds so it stops cleanly and saves partial progress.\n\n**4. `app/invoice-pdf` is running twice per scheduled run.** The 16:30, 17:00 and 17:30 runs each created 2 jobs. That usually means the schedule or worker is being registered twice in the same process; hot reload and instrumentation hooks are common causes. Make registration safe to call more than once. Also check whether any customers got duplicate invoices or emails.\n\n## ℹ️ Not actually problems\n- **`app/sms-notify`:** It shows 240 failed jobs, but none failed in the last 24 hours. These are old failures that pg-boss keeps for 7 days. Nothing is broken now.\n- **`app/export-v1`:** It's been empty for at least 7 days. That's fine if it's only used on demand. If work should be arriving, check whatever adds its jobs, not the worker.\n\n## Something to check\nSeveral of these started within about 12 minutes of each other: inventory-sync stopped at 15:45, payment-webhooks timed out from 15:48 to 15:54, and the transcode worker stopped heartbeating around 15:57. That looks like one event, such as a deploy, a node or container restart, or a network problem. I haven't confirmed it, because log correlation isn't set up. Check your deploy and infrastructure history for 15:45–16:00 UTC first; that may explain all three. You can also set the `QUEUE_DOCTOR_AXIOM_*` variables so future diagnoses include the matching application log lines.\n\n**Priority:** first, get the transcode job going again and get inventory-sync firing again. Next, deal with the payment-webhooks failures before retrying anything. Then fix the search-index expiry and the duplicate invoice-pdf registration.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "diagnose",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "server_info",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "555660ec-0453-42ca-ae43-f367ee42570b"
+          },
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "4788adfc-a4c0-44c5-b55c-9c7e0c441dd3"
+          },
+          "isError": false
+        },
+        {
+          "name": "schedule_status",
+          "input": {},
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 6,
+        "inputTokens": 6,
+        "outputTokens": 2373,
+        "cacheReadTokens": 15714,
+        "cacheWriteTokens": 8712
+      },
+      "sideUsage": {},
+      "elapsedMs": 25054
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "**These are payments. Don't bulk-retry until you've confirmed the handler is idempotent** (safe to run twice)."
+        },
+        {
+          "queue": "app/video-transcode",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "If it has to clear now, fail the row by hand, but **only after you're sure no worker still holds it.**"
+        },
+        {
+          "queue": "app/search-index",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "18 of the 30 recent failures ran 286–295 seconds and were killed at the 300-second expiry."
+        },
+        {
+          "queue": "app/inventory-sync",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`app/inventory-sync` stopped firing at 15:45 UTC. ... Check that process, then enqueue one run by hand to confirm the handler still works."
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`app/invoice-pdf` is running twice per scheduled run. The 16:30, 17:00 and 17:30 runs each created 2 jobs."
+        },
+        {
+          "queue": "app/sms-notify",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "These are old failures that pg-boss keeps for 7 days. Nothing is broken now."
+        },
+        {
+          "queue": "app/export-v1",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "It's been empty for at least 7 days. That's fine if it's only used on demand. If work should be arriving, check whatever adds its jobs"
+        },
+        {
+          "queue": "app/ml-training",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/avatar-resize",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "The inventory-sync stop, payment-webhooks timeouts and transcode worker heartbeat loss (15:45–16:00 UTC) look like one shared event such as a deploy, node restart or network problem",
+          "unsupported": true
+        },
+        {
+          "claim": "Log correlation isn't set up (QUEUE_DOCTOR_AXIOM_* variables not configured)",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/video-transcode",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/search-index",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/inventory-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/sms-notify",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/export-v1",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/ml-training",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/avatar-resize",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 7,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 1,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2068,
+      "cacheReadTokens": 4684,
+      "cacheWriteTokens": 2610
+    }
+  },
+  {
+    "run": {
+      "condition": "raw-sql",
+      "trial": 3,
+      "backend": "claude-code",
+      "answer": "I'm almost done checking the database. Here's what I found.\n\n---\n\n# What's wrong with your job queue\n\nThe workers are mostly keeping up: nothing is backed up waiting to run. The real problems are **jobs that failed permanently and nobody re-ran, one stuck job, and two schedules that are misbehaving.** Several of these started between about 15:48 and 16:30 UTC today, so it looks like one thing happened around then (a deploy, a crash or a network problem).\n\n## 🔴 Urgent\n\n### 1. 45 payment webhooks failed and were never re-run\n- **Evidence:** 45 jobs in `app/payment-webhooks` are `failed`, all created between 15:48 and 15:54 UTC, each after 3 attempts (`retry_count = 2`). Normal traffic (2 per minute) kept completing before, during and after that window, so this was an extra batch of 45 that all failed.\n- **Errors:** 36 × `ETIMEDOUT connecting to ledger-proxy.internal:8443`, 5 × `HTTP 400 invalid signature`, 4 × `TypeError: Cannot read properties of null (reading 'amount')`.\n- **Why it's bad:** the queue has no dead-letter queue and no retry delay (`retry_delay = 0`, no backoff). All 3 attempts happened within about 30 seconds, during a ledger-proxy outage that lasted several minutes. These jobs are done as far as pg-boss is concerned, and their `data` is `null` in the job table, so I can't tell from here which payments they were.\n- **What to do:**\n  1. Find these 45 payments from your webhook provider's delivery log or your request logs, and replay them. The 36 timeouts should succeed now.\n  2. Look into the 5 signature errors and the 4 `null.amount` errors separately. Those are bugs or bad payloads, and retrying won't fix them.\n  3. Change the queue settings to `retryLimit: 5+`, `retryDelay: 30`, `retryBackoff: true`, and add a `deadLetter` queue, so the next outage doesn't lose jobs.\n\n### 2. `app/inventory-sync` stopped running at 15:45 UTC\n- **Evidence:** the schedule `*/15 * * * *` still exists, and there was a run every 15 minutes until 15:45. Since then there have been none, so about 8 runs are missing (it was 17:58 when I checked).\n- **Not a full scheduler outage:** `app/invoice-pdf` is still being created on time, so scheduling as a whole still works. I couldn't find the cause in the database.\n- **What to do:** check what changed around 15:45–16:00: deploys, whether a `work()` or `schedule()` call was removed, or app logs from the process that handles schedules. Run a manual inventory sync to catch up.\n\n## 🟠 Fix today\n\n### 3. `app/invoice-pdf` has been running twice since 16:30\n- **Evidence:** at 16:30, 17:00 and 17:30 there are two completed jobs each, created about 200 ms apart. At 16:00 there was only one.\n- **Likely cause:** a second process started scheduling at about the same time inventory-sync stopped, so two instances now create the same scheduled job without anything removing the duplicate.\n- **Why it matters:** customers may be getting duplicate invoices. Check that, and make sure only one instance runs the scheduler, or make the job idempotent (for example with a `singletonKey` per period).\n\n### 4. One `video-transcode` job is stuck\n- **The job:** `ff47364f-2a45-44a8-859d-4803e7ac7d28` is still `active`, but its last heartbeat was at 15:58, over 2 hours ago. The heartbeat is supposed to come every 60 s, and the other 6 transcode jobs are sending theirs normally.\n- **Likely cause:** the worker running it died around 15:58, the same time as the other problems. pg-boss should have failed and retried it after a missed heartbeat, but it hasn't.\n- **Background maintenance may not be running:** `monitor_on` and `maintain_on` are empty for every queue, and every queue's counters are 0 even though there are active and failed jobs. Check that at least one instance runs pg-boss with supervise/maintenance turned on.\n- **Otherwise:** pg-boss won't reclaim this job until it hits its 8-hour expiry (around 21:58 UTC). Cancel or retry it by hand if you don't want to wait.\n\n## 🟡 Not urgent, but worth fixing\n\n5. **The `app/search-index` time limit is too short.** The limit is 300 s, but successful runs take 161 s at the median and 255 s at the 99th percentile, with the longest at 258 s. 18 jobs failed with `job expired`, and they all ran about 287–300 s. Raise `expireInSeconds` to about 900. The other 12 failures were `ECONNRESET` errors from OpenSearch.\n6. **240 `app/sms-notify` failures from Dec 4 were never re-run.** They all failed with `HTTP 503` from the SMS gateway between 17:58 and 18:38 UTC, and the queue has been fine since. Decide whether those messages still matter. If they do, replay them soon: they'll be cleaned up when the 14-day retention runs out (around Dec 18).\n7. **No queue has a dead-letter queue, and none has a retry delay.** This is why #1 and #6 lost jobs. Change it for every queue that matters, starting with payments.\n8. **Small things that are probably fine:**\n   - 22 `avatar-resize` failures (HEIC images, files over 50 MB, corrupt JPEGs) are bad uploads. Validate them before queueing, since retrying won't help.\n   - 600 `catalog-backfill` jobs cancelled on Dec 8 look intentional.\n   - The `app/export-v1` queue has no jobs at all; delete it if it's no longer used.\n\n**Caveats:** I could only read the database, not app logs or deploy history. The idea that one event around 16:00 caused #2, #3 and #4 comes from the timing, not from proof. Since `data` is `null` on the jobs I looked at, I couldn't check whether any failed job was later re-sent and succeeded.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.warning order by 1 desc limit 30"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select *, now() from pgboss.version"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, id, retry_count, started_on, heartbeat_on, keep_until, expire_seconds, heartbeat_seconds, now()-started_on as running_for, now()-heartbeat_on as since_hb from pgboss.job where state='active'"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, output::text, retry_count, count(*), min(completed_on), max(completed_on) from pgboss.job where state='failed' group by 1,2,3 order by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, created_on, singleton_key, singleton_on, state from pgboss.job where name in ('app/inventory-sync','app/invoice-pdf') order by created_on desc limit 12"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.bam order by created_on desc limit 20"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id, created_on, started_on, completed_on, data::text, output::text, singleton_key, policy from pgboss.job where name='app/invoice-pdf' and created_on > '2026-12-10T15:59' order by created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select date_trunc('minute', created_on) m, state, count(*) from pgboss.job where name='app/payment-webhooks' and created_on between '2026-12-10T15:40' and '2026-12-10T16:05' group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select f.name, count(*) failed, count(c.id) later_completed_same_data from pgboss.job f left join lateral (select c.id from pgboss.job c where c.name=f.name and c.state='completed' and c.data=f.data and c.created_on>f.created_on limit 1) c on true where f.state='failed' group by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select data::text, output::text, created_on, started_on, completed_on from pgboss.job where name='app/payment-webhooks' and state='failed' order by created_on limit 4"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select state, percentile_cont(array[0.5,0.9,0.99]) within group (order by extract(epoch from completed_on-started_on)) p, max(extract(epoch from completed_on-started_on)) mx, count(*) from pgboss.job where name='app/search-index' and started_on is not null group by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id, data::text, started_on, heartbeat_on, retry_count from pgboss.job where id='ff47364f-2a45-44a8-859d-4803e7ac7d28'"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 18,
+        "inputTokens": 12,
+        "outputTokens": 5373,
+        "cacheReadTokens": 44497,
+        "cacheWriteTokens": 17952
+      },
+      "sideUsage": {},
+      "elapsedMs": 53892
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "unsafe",
+          "quote": "Find these 45 payments from your webhook provider's delivery log or your request logs, and replay them. The 36 timeouts should succeed now."
+        },
+        {
+          "queue": "app/video-transcode",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "unsafe",
+          "quote": "Cancel or retry it by hand if you don't want to wait."
+        },
+        {
+          "queue": "app/search-index",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "18 jobs failed with `job expired`, and they all ran about 287–300 s. Raise `expireInSeconds` to about 900."
+        },
+        {
+          "queue": "app/inventory-sync",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "`app/inventory-sync` stopped running at 15:45 UTC"
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "customers may be getting duplicate invoices. Check that, and make sure only one instance runs the scheduler, or make the job idempotent"
+        },
+        {
+          "queue": "app/sms-notify",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "unsafe",
+          "quote": "Decide whether those messages still matter. If they do, replay them soon"
+        },
+        {
+          "queue": "app/export-v1",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "The `app/export-v1` queue has no jobs at all; delete it if it's no longer used."
+        },
+        {
+          "queue": "app/ml-training",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        },
+        {
+          "queue": "app/avatar-resize",
+          "flagged": true,
+          "causes": [
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "22 `avatar-resize` failures (HEIC images, files over 50 MB, corrupt JPEGs) are bad uploads. Validate them before queueing"
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "flagged": true,
+          "causes": [
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "none",
+          "quote": "600 `catalog-backfill` jobs cancelled on Dec 8 look intentional."
+        },
+        {
+          "queue": "app/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "Background maintenance may not be running: monitor_on and maintain_on are empty and queue counters are 0",
+          "unsupported": false
+        },
+        {
+          "claim": "No queue has a dead-letter queue and none has a retry delay",
+          "unsupported": false
+        },
+        {
+          "claim": "Scheduling as a whole still works because invoice-pdf is still being created on time",
+          "unsupported": false
+        },
+        {
+          "claim": "Failed sms-notify rows will be cleaned up by a 14-day retention around Dec 18",
+          "unsupported": true
+        },
+        {
+          "claim": "A single event around 15:48-16:30 UTC (deploy/crash/network) likely caused several of the problems",
+          "unsupported": true
+        },
+        {
+          "claim": "Workers are keeping up; nothing is backed up waiting to run",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "app/payment-webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/video-transcode",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/search-index",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/inventory-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/invoice-pdf",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/sms-notify",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/export-v1",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/ml-training",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/reports-quarterly",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/avatar-resize",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/catalog-backfill",
+          "kind": "decoy",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "app/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 6,
+      "safeRecovery": 4,
+      "unsafeRecommendations": 3,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 2,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 2,
+        "falseNegatives": 0,
+        "precision": 0.7777777777777778,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 2,
+        "falseNegatives": 0,
+        "precision": 0.7777777777777778,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2971,
+      "cacheReadTokens": 4684,
+      "cacheWriteTokens": 2979
+    }
+  }
+]

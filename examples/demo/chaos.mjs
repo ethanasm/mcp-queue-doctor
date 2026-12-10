@@ -54,6 +54,13 @@ async function main() {
     return;
   }
 
+  // chaos-hard.mjs writes the app/ queues; remove them so the two scenarios
+  // never share a database.
+  for (const queue of await boss.getQueues()) {
+    if (!queue.name.startsWith('app/')) continue;
+    await boss.unschedule(queue.name);
+    await boss.deleteQueue(queue.name);
+  }
   for (const queue of Object.values(QUEUES)) {
     await boss.createQueue(queue);
   }

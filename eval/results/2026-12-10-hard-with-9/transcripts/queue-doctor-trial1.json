@@ -1,0 +1,427 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "model": "claude-opus-5-5",
+    "tools": [
+      "mcp__queue-doctor__diagnose",
+      "mcp__queue-doctor__failed_jobs",
+      "mcp__queue-doctor__job_detail",
+      "mcp__queue-doctor__missed_schedules",
+      "mcp__queue-doctor__queue_overview",
+      "mcp__queue-doctor__schedule_status",
+      "mcp__queue-doctor__server_info",
+      "mcp__queue-doctor__stuck_jobs"
+    ],
+    "mcp_servers": [
+      {
+        "name": "queue-doctor",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "claude_code_version": "2.1.303"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUNm5c8Xqu2f9b3d6Nw",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01VBArDTzUsp7iDsxreJKifc",
+          "name": "mcp__queue-doctor__diagnose",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 784,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 784
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01VBArDTzUsp7iDsxreJKifc",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:53:39.207Z\",\n  \"windowHours\": 24,\n  \"summary\": {\n    \"critical\": 1,\n    \"warning\": 4,\n    \"info\": 2,\n    \"healthy\": false,\n    \"headline\": \"1 critical, 4 warning, 2 info. Most urgent: 1 stuck job(s) in app/video-transcode, oldest active 4h.\"\n  },\n  \"logs\": {\n    \"provider\": \"none\",\n    \"configured\": false,\n    \"ok\": false,\n    \"error\": null\n  },\n  \"schema\": {\n    \"dialect\": \"pgboss-v11plus\",\n    \"schemaVersion\": 37,\n    \"versionVerified\": true,\n    \"limitations\": []\n  },\n  \"findings\": [\n    {\n      \"rule\": \"stuck-jobs\",\n      \"severity\": \"critical\",\n      \"title\": \"1 stuck job(s) in app/video-transcode, oldest active 4h\",\n      \"queue\": \"app/video-transcode\",\n      \"explanation\": \"1 job(s) in app/video-transcode have a worker that stopped sending heartbeats — the process holding them is almost certainly gone (killed without a graceful shutdown, OOM, or a container replaced mid-job). The rows will stay active until pg-boss maintenance reclaims them at expiry. The other 5 long-running job(s) in app/video-transcode are still heartbeating within their expiry, so they are slow, not stuck, and are not part of this finding.\",\n      \"evidence\": {\n        \"stuckCount\": 1,\n        \"liveLongRunning\": 5,\n        \"heartbeatAbandoned\": 1,\n        \"pastExpiry\": 0,\n        \"oldestActiveSeconds\": 14402,\n        \"samples\": [\n          {\n            \"id\": \"2d5c00ba-3623-4fe1-b5f1-34781f79e02c\",\n            \"activeSeconds\": 14402,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 7202\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm whether a worker process is actually alive and consuming this queue. If one is, the jobs are slow rather than stuck and nothing needs doing.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check that pg-boss maintenance is running — it is what reclaims expired active jobs, and if it has stopped, every queue will accumulate them.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the worker is confirmed dead, let maintenance reclaim the jobs at expiry rather than intervening.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Only if the jobs must clear immediately and you are certain no worker still holds them, fail the rows by hand. Doing this while a worker is alive gives you two runs of the same job.\",\n          \"safety\": \"dangerous\",\n          \"command\": \"-- verify no live worker first\\nSELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name = 'app/video-transcode' AND state = 'active';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"missed-schedule\",\n      \"severity\": \"warning\",\n      \"title\": \"app/inventory-sync missed its scheduled run by 24m\",\n      \"queue\": \"app/inventory-sync\",\n      \"explanation\": \"app/inventory-sync was expected to fire at 2026-12-10T17:30:00.000Z (\\\"*/15 * * * *\\\" UTC) but its most recent job was enqueued at 2026-12-10T15:45:00.000Z — 24m late. The queue has fired before, so the schedule is registered; something stopped it recently.\",\n      \"evidence\": {\n        \"cron\": \"*/15 * * * *\",\n        \"timezone\": \"UTC\",\n        \"expectedPreviousAt\": \"2026-12-10T17:30:00.000Z\",\n        \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n        \"lastFiredAt\": \"2026-12-10T15:45:00.000Z\",\n        \"latenessSeconds\": 1419,\n        \"rowsCurrentlyInQueue\": 96\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Check that the process which registers schedules is running, and that it registered this one at boot.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm pg-boss cron is active — the version table records when it last ran, and a stopped cron stops every schedule at once.\",\n          \"safety\": \"safe\",\n          \"command\": \"SELECT version, cron_on FROM pgboss.version;\"\n        },\n        {\n          \"action\": \"Verify the timezone is what you meant: this schedule is evaluated in UTC.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Enqueue one run by hand to confirm the handler still works, once the cause is known.\",\n          \"safety\": \"caution\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"duplicate-registration\",\n      \"severity\": \"warning\",\n      \"title\": \"app/invoice-pdf was enqueued more than once for 3 scheduled tick(s)\",\n      \"queue\": \"app/invoice-pdf\",\n      \"explanation\": \"app/invoice-pdf is a scheduled queue, so each tick should produce exactly one job — but 3 tick(s) produced more, up to 2 at once. That is the signature of the same schedule or worker being registered twice in one process, which doubles every run: double the upstream calls, double the cost, and any non-idempotent handler doing its work twice.\",\n      \"evidence\": {\n        \"duplicatedTicks\": 3,\n        \"worstTickCount\": 2,\n        \"samples\": [\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T17:30:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T17:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T16:30:00.000Z\",\n            \"count\": 2\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Make job registration idempotent — guard it so a second call against the same instance is suppressed rather than adding another consumer.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check whether your framework invokes the registration entry point more than once per process (hot reload and instrumentation hooks are the usual culprits).\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm handlers are idempotent, since some runs have already happened twice.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retry-storm\",\n      \"severity\": \"warning\",\n      \"title\": \"45 failures in app/payment-webhooks, 80% one error\",\n      \"queue\": \"app/payment-webhooks\",\n      \"explanation\": \"app/payment-webhooks failed 45 times over 6m, peaking at 8 failures in a single minute. 80% share one error, which looks like transient network or transport failures. This is one fault reproduced many times, not many separate faults — so the fix belongs at the source, and retrying the jobs individually will simply reproduce it again.\",\n      \"evidence\": {\n        \"totalFailures\": 45,\n        \"dominantError\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\",\n        \"dominantCount\": 36,\n        \"dominantSharePct\": 80,\n        \"classifiedAs\": \"transient_transport\",\n        \"peakFailuresPerMinute\": 8,\n        \"spanSeconds\": 352,\n        \"firstFailureAt\": \"2026-12-10T15:44:07.483Z\",\n        \"lastFailureAt\": \"2026-12-10T15:49:59.483Z\",\n        \"otherErrors\": [\n          {\n            \"message\": \"HTTP 400 invalid signature\",\n            \"count\": 5\n          },\n          {\n            \"message\": \"TypeError: Cannot read properties of null (reading 'amount')\",\n            \"count\": 4\n          }\n        ],\n        \"busiestMinutes\": [\n          {\n            \"bucketStart\": \"2026-12-10T15:45:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:47:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:49:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:44:00.000Z\",\n            \"count\": 7\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:46:00.000Z\",\n            \"count\": 7\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Add a bounded retry on a fresh connection inside the client. Keep-alive sockets reset under sustained load, and one in-client retry usually clears it without involving the queue at all.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check the upstream for a genuine outage before assuming the fault is local.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the upstream is healthy, retrying these jobs is usually safe.\",\n          \"safety\": \"caution\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"expiry-overrun\",\n      \"severity\": \"warning\",\n      \"title\": \"18 jobs in app/search-index are being killed at their 300s expiry\",\n      \"queue\": \"app/search-index\",\n      \"explanation\": \"18 of 30 recent failures in app/search-index ran to within 95% of the queue's 300s expiry before failing. Jobs that fail on their own fail at varied durations; a cluster at the limit means pg-boss is reclaiming them mid-flight. The handler is not broken — it is being cut off, so the error it reports is a symptom and retrying it changes nothing.\",\n      \"evidence\": {\n        \"expireSeconds\": 300,\n        \"jobsAtExpiry\": 18,\n        \"totalRecentFailures\": 30,\n        \"durationsSeconds\": [\n          286,\n          287,\n          288,\n          289,\n          290,\n          291,\n          292,\n          293,\n          294,\n          295\n        ],\n        \"sampleJobIds\": [\n          \"a33c58ce-7388-4d31-b1e8-c5140586af29\",\n          \"1f293e29-9330-4c42-a3e0-1f4e030bfa99\",\n          \"f7453daa-2c3e-4f67-b8c1-6e216cf00b31\",\n          \"cf2e02b5-c92d-4a18-8c8e-74a3e2fd1748\",\n          \"71c7d00e-2d9f-46da-9ef5-9c7dee88a38e\"\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Give the handler an internal wall-clock budget shorter than the expiry, so it stops cleanly with partial progress instead of being killed mid-write.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Process work stalest-first, so a truncated run still cycles the whole backlog over successive runs rather than re-doing the same head every time.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Raise the queue's expiry above the real runtime if the work genuinely needs longer than 300s.\",\n          \"safety\": \"caution\",\n          \"command\": \"-- inspect current settings\\nSELECT name, expire_seconds, retention_seconds FROM pgboss.queue WHERE name = 'app/search-index';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"dead-queue\",\n      \"severity\": \"info\",\n      \"title\": \"app/export-v1 has been registered for 60d and has had no jobs for at least 7d\",\n      \"queue\": \"app/export-v1\",\n      \"explanation\": \"app/export-v1 was registered 60d ago and currently holds no rows in any state. It has no schedule, so nothing enqueues it automatically. That is expected for a queue driven on demand and idle right now — but it also looks exactly like a producer that stopped, or a handler whose registration was dropped in a refactor. Finished rows are deleted after 7d, so an empty table only proves the queue has been idle that long — not that it has never run.\",\n      \"evidence\": {\n        \"registeredAt\": \"2026-10-11T17:53:37.557Z\",\n        \"ageSeconds\": 5184002,\n        \"totalRows\": 0,\n        \"deleteAfterSeconds\": 604800,\n        \"idleAtLeastSeconds\": 604800\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm this queue is still meant to be in use. If it is on-demand and simply idle, nothing is wrong.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"If work should be arriving, check the producer rather than the worker — there is nothing here for a worker to have failed at.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retention-window\",\n      \"severity\": \"info\",\n      \"title\": \"app/sms-notify holds 240 failed rows older than the window\",\n      \"queue\": \"app/sms-notify\",\n      \"explanation\": \"app/sms-notify has 240 rows in the failed state, but only 0 of them failed within the last 1d. The rest are retained history, not current breakage — pg-boss keeps finished rows for the queue's deleteAfterSeconds (7d) before deleting them, once maintenance runs. Counting failed rows without a time bound reports failures from bugs that were fixed days ago.\",\n      \"evidence\": {\n        \"failedAllTime\": 240,\n        \"failedInWindow\": 0,\n        \"staleFailedRows\": 240,\n        \"windowSeconds\": 86400,\n        \"deleteAfterSeconds\": 604800\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Bound any failed-job count on when the job finished, not on the row merely existing. This is the difference between \\\"did something break last night\\\" and \\\"has anything ever broken\\\".\",\n          \"safety\": \"safe\"\n        }\n      ]\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUNm5c8Xqu2f9b3d6Nw",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01SqSZ4MiZcN9aWN5232Ymbi",
+          "name": "mcp__queue-doctor__server_info",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 784,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 784
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01SqSZ4MiZcN9aWN5232Ymbi",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"server\": {\n    \"name\": \"mcp-queue-doctor\",\n    \"version\": \"0.3.0\"\n  },\n  \"adapter\": \"pg-boss\",\n  \"configuration\": {\n    \"schema\": \"pgboss\",\n    \"statementTimeoutMs\": 5000,\n    \"maxRows\": 500,\n    \"thresholds\": {\n      \"effective\": {\n        \"stormMinFailures\": 20,\n        \"stormDominantShare\": 0.5,\n        \"stormPeakPerMinute\": 5,\n        \"stormCriticalFailures\": 100,\n        \"expiryProximity\": 0.95,\n        \"expiryMinJobs\": 3,\n        \"heartbeatMissedMultiplier\": 3,\n        \"missedScheduleCriticalSeconds\": 86400,\n        \"retentionMismatchMin\": 5,\n        \"duplicateTickMin\": 2,\n        \"idleQueueSeconds\": 604800,\n        \"correlatedLogSample\": 5\n      },\n      \"overridden\": [],\n      \"hint\": \"Defaults are tuned to one production queue. Override any of them with JSON in QUEUE_DOCTOR_THRESHOLDS, e.g. {\\\"stormMinFailures\\\":50,\\\"idleQueueSeconds\\\":2592000}.\"\n    },\n    \"logCorrelation\": {\n      \"provider\": \"none\",\n      \"enabled\": false,\n      \"hint\": \"Set QUEUE_DOCTOR_AXIOM_TOKEN, QUEUE_DOCTOR_AXIOM_DATASET and QUEUE_DOCTOR_AXIOM_ORG_ID to have findings quote the application log lines behind a failure.\"\n    }\n  },\n  \"database\": {\n    \"reachable\": true\n  },\n  \"schemaProbe\": {\n    \"backend\": \"pg-boss\",\n    \"capabilities\": {\n      \"retainsFinishedJobs\": true,\n      \"jobExpiry\": true,\n      \"heartbeats\": true,\n      \"schedules\": true,\n      \"queueConfig\": true,\n      \"firingHistory\": true\n    },\n    \"schema\": \"pgboss\",\n    \"tables\": [\n      \"bam\",\n      \"job\",\n      \"job_common\",\n      \"job_dependency\",\n      \"queue\",\n      \"queue_stats\",\n      \"queue_stats_20261210\",\n      \"queue_stats_20261211\",\n      \"schedule\",\n      \"subscription\",\n      \"version\",\n      \"warning\"\n    ],\n    \"schemaVersion\": 37,\n    \"dialect\": {\n      \"id\": \"pgboss-v11plus\",\n      \"label\": \"pg-boss v11+ (single-table, snake_case, expire_seconds)\",\n      \"supported\": true,\n      \"versionVerified\": true,\n      \"verifiedAgainst\": [\n        {\n          \"schemaVersion\": 26,\n          \"release\": \"11.1.2\"\n        },\n        {\n          \"schemaVersion\": 37,\n          \"release\": \"12.27.0\"\n        }\n      ]\n    },\n    \"features\": [\n      \"completedOn\",\n      \"createdOn\",\n      \"data\",\n      \"deadLetter\",\n      \"expireSeconds\",\n      \"heartbeatOn\",\n      \"heartbeatSeconds\",\n      \"id\",\n      \"keepUntil\",\n      \"name\",\n      \"output\",\n      \"policy\",\n      \"priority\",\n      \"retryCount\",\n      \"retryLimit\",\n      \"singletonKey\",\n      \"startAfter\",\n      \"startedOn\",\n      \"state\"\n    ],\n    \"hasQueueTable\": true,\n    \"hasScheduleTable\": true,\n    \"supported\": true,\n    \"reason\": \"Schema \\\"pgboss\\\" matches pg-boss v11+ (single-table, snake_case, expire_seconds).\",\n    \"limitations\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUNrEAhMsjJAv83Aa6r",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSxQcKEAgUGAI4AUIIdGhpbmtpbmcSDPEIhpiUVdRlv3oToRoM7olMv1YNJY2pTRI/IjAj2FeEOUmWpSpPX+wP3gESkIu6nkFSS1DdEiUYqT5fa58EzxVCe2A0aF7hZu4XE3Uq4gbsYawAAdw4uSB2SJRVpAG35wundesxzpqCYziqlKXT5sGerEXJA7E+avCJ3zqAZWFsIOEsJ3/MxSGHGkjN6gRYdyVhQ4VxWnC9eXg6WIOxPWYaNggHMDXrNlHRn2B7HUEvevQNteo3JJNDYZ6AutqApbjmo2mKSSTvOd6eTZ98MOyxqZfrIY/vnig3VRaiqqHSgschjF6TYhngX96YsoVBo4IerO6kNlyYIk198atN1dZJnp7gdUuBX8Fc1vSqbaYVnGD/vK2qb3JSQF2S8U7b8rYwVHpfdFYSl5M0/GB2ufhb8GJMFgTyc/bpD/FTa9wB0dnDteRiu2M1HNC2qBHq99Dx3H0MWBMDJXjELztj/1eQvXdBcShR601jZGHpKg5aW1eUffuiwIQtSOW39hJ9Mlxd1OXNmoAUwp3XcVAd4x5Qnka/bPTAKezVHpsY19EaSnfcUczvJa7EAB9F2/fUhZbw6PYnsTPKQX+jAdiMtkxN6ouTwhW07Yts8Sr2ONFT8xe2aq91xlbbbrwoRud6bPSifnY6tp1K6L7NOY24s2/I3sj0FJCInGlwBHUUqQwEyKBoX1r0pcujnoRxpAiaU3PBYlw6OQoZlOMokAoJbg7T4MMLcinTKp2RyNBVC6XqTi+hOneElEarM+QJ6biH+fHYYr4f9qYUF1J/GhvGkGwthZTMLQye0zGX+mVbOKpSUDIBMHWuc6V1YzQlCoPoS+YeFs3OKnzXXh6gahnVayeXVZ8YmRMCLOCzJY7ThXHoTtBRpjr6jAD4N7ciFjodJR7SI3HB+HYQij22LUZTpFaggdtkwg0PPbpFCnjNdYQr+gG2QIRF2N7DCFOoFkIxG69HxnN3l3ZAcIiw5pqJvlxJuxHA+dQAP1MC7Pef/qzxRfVH9s88ut0qfNdVsKWTO9KiSmNk7+/XywhVbqz6VENlSMMIt8ZnmBzGQKkzvi84v+MM6aUCPPUHnwxqd1sC+ITTckbk/ubHX/0aiiycQ/eEl0gj4zKcnQjt8TLPY9UOBALlFNO8WALKOf20A6UIPYEwbYM0ZXH0CZ5HhytL4BQvTdJZ/26A2wZ0GZFUIr+ZT3hfiRU7QWALNdE5jUskl6cIDS3PZsfA/D/f503YE7usEbEmcSv/8JeyHo5lpdvjHhgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6060,
+        "cache_read_input_tokens": 3483,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6060
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUNrEAhMsjJAv83Aa6r",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01YHhFnFj2kyHUNEXouk2pm7",
+          "name": "mcp__queue-doctor__job_detail",
+          "input": {
+            "jobId": "2d5c00ba-3623-4fe1-b5f1-34781f79e02c"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6060,
+        "cache_read_input_tokens": 3483,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6060
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01YHhFnFj2kyHUNEXouk2pm7",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"found\": true,\n  \"job\": {\n    \"id\": \"2d5c00ba-3623-4fe1-b5f1-34781f79e02c\",\n    \"queue\": \"app/video-transcode\",\n    \"state\": \"active\",\n    \"createdAt\": \"2026-12-10T13:52:37.483Z\",\n    \"startedAt\": \"2026-12-10T13:53:37.483Z\",\n    \"completedAt\": null,\n    \"keepUntil\": \"2027-01-09T17:53:37.593Z\",\n    \"startAfter\": \"2026-12-10T17:53:37.593Z\",\n    \"retryCount\": 0,\n    \"retryLimit\": 2,\n    \"expireSeconds\": 28800,\n    \"deadLetter\": null,\n    \"policy\": null,\n    \"durationSeconds\": 14405,\n    \"output\": null,\n    \"data\": null\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUNrEAhMsjJAv83Aa6r",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01WCdSjFCB6MVMSkQGRt2evQ",
+          "name": "mcp__queue-doctor__schedule_status",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6060,
+        "cache_read_input_tokens": 3483,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6060
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01WCdSjFCB6MVMSkQGRt2evQ",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:53:42.477Z\",\n  \"graceMinutes\": 15,\n  \"scheduleCount\": 3,\n  \"schedules\": [\n    {\n      \"queue\": \"app/inventory-sync\",\n      \"key\": \"\",\n      \"cron\": \"*/15 * * * *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2025-11-05T17:53:37.554Z\",\n      \"createdAt\": \"2025-11-05T17:53:37.554Z\",\n      \"lastFiredAt\": \"2026-12-10T15:45:00.000Z\",\n      \"expectedPreviousAt\": \"2026-12-10T17:30:00.000Z\",\n      \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n      \"latenessSeconds\": 1422,\n      \"missed\": true,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    },\n    {\n      \"queue\": \"app/invoice-pdf\",\n      \"key\": \"\",\n      \"cron\": \"*/30 * * * *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2025-11-05T17:53:37.554Z\",\n      \"createdAt\": \"2025-11-05T17:53:37.554Z\",\n      \"lastFiredAt\": \"2026-12-10T17:30:00.200Z\",\n      \"expectedPreviousAt\": \"2026-12-10T17:30:00.000Z\",\n      \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n      \"latenessSeconds\": null,\n      \"missed\": false,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    },\n    {\n      \"queue\": \"app/reports-quarterly\",\n      \"key\": \"\",\n      \"cron\": \"0 6 1 1,4,7,10 *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2025-11-05T17:53:37.554Z\",\n      \"createdAt\": \"2025-11-05T17:53:37.554Z\",\n      \"lastFiredAt\": \"2026-10-01T06:00:00.000Z\",\n      \"expectedPreviousAt\": \"2026-10-01T06:00:00.000Z\",\n      \"nextExpectedAt\": \"2027-01-01T06:00:00.000Z\",\n      \"latenessSeconds\": null,\n      \"missed\": false,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUP5zePiiqjbsb7TGam",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1457,
+        "cache_read_input_tokens": 9543,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1457
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUP5zePiiqjbsb7TGam",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I found one critical problem and four warnings. Several of them start between about 15:44 and 16:30 UTC, so they may share a cause.\n\n## 🔴 Critical: a video-transcode job's worker is dead\n\n- **Job:** `2d5c00ba-3623-4fe1-b5f1-34781f79e02c` in `app/video-transcode`. It started at 13:53 UTC and has been active for 4 hours.\n- **How I know:** the worker's last heartbeat was 2 hours ago, around 15:53. The process holding the job is almost certainly gone (killed, out of memory, or its container was replaced). The other 5 long-running transcode jobs are still sending heartbeats, so they're just slow.\n- **Why it matters:** this queue's expiry is 8 hours (28800s), so pg-boss won't reclaim the job until about 21:53 UTC. That's roughly 4 more hours of a job that isn't progressing. After that it gets retried (retry count 0 of 2).\n- **What to do:**\n  1. Confirm no live worker holds it: `SELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name='app/video-transcode' AND state='active';`\n  2. If you can wait, let maintenance reclaim it at expiry.\n  3. If it has to clear sooner, fail the row by hand. Only do this once you're sure the worker is dead, or the job will run twice.\n- Also find out what killed the worker around 15:53, for example an out-of-memory kill or a deploy.\n\n## 🟠 Warnings\n\n**1. `app/inventory-sync` stopped firing about 2 hours ago (urgent; the data is going stale)**\n- This schedule should run every 15 minutes (`*/15 * * * *`), but it last ran at 15:45 UTC, so about 7 runs have been missed.\n- pg-boss's scheduler itself is working: `app/invoice-pdf` fired on time at 17:30. So the problem is specific to this one schedule, not a stopped scheduler.\n- There are 96 rows sitting in this queue. Check whether a queue policy (singleton or throttling) is quietly dropping new runs because of that backlog. Also check whether a deploy around 15:45 changed or removed this schedule's registration.\n\n**2. Retry storm in `app/payment-webhooks` (45 failures, 15:44–15:50 UTC)**\n- 36 of the failures (80%) were `ETIMEDOUT connecting to ledger-proxy.internal:8443`. That's one fault repeated many times: either `ledger-proxy` was unreachable or there's a network or transport problem.\n- The storm has stopped; there have been no failures since 15:50. Check that `ledger-proxy` is healthy, then retry the timed-out jobs. Add a bounded in-client retry so short network blips don't reach the queue.\n- **Don't retry all 45 blindly.** Two smaller groups are real bugs that retrying won't fix:\n  - 5 × `HTTP 400 invalid signature`: this looks like a webhook signing or secret problem.\n  - 4 × `TypeError: Cannot read properties of null (reading 'amount')`: some payloads are missing a field your handler doesn't guard against.\n\n**3. `app/invoice-pdf` is running twice per tick**\n- The 16:30, 17:00 and 17:30 ticks each produced 2 jobs. This usually means the schedule or worker is registered twice in one process (common causes are hot reload, instrumentation hooks, or a startup entry point that runs twice). It began after about 16:00, which fits a restart or deploy in that window.\n- Make the registration safe to call twice. Also check whether invoices were generated or sent twice for those three ticks.\n\n**4. `app/search-index` jobs are cut off at their time limit**\n- 18 of 30 recent failures ran 286–295 seconds against a 300-second expiry, so pg-boss is reclaiming them mid-run. The handler isn't crashing, and retrying won't help.\n- Fixes:\n  - Give the handler its own time budget below 300 seconds so it stops cleanly.\n  - Process the oldest items first, so a cut-off run still works through the backlog over time.\n  - Or raise the expiry if the work really needs longer.\n\n## ℹ️ Not actually problems\n- **`app/sms-notify` shows 240 failed jobs**, but none failed in the last 24 hours. They're old rows that pg-boss keeps for 7 days before deleting. Ignore them unless your alerts count failures without a time limit.\n- **`app/export-v1` has had no jobs for at least 7 days.** That's fine if it only runs on demand. If you expect work there, check whatever is supposed to be sending jobs to it.\n\n## A likely common cause\nSeveral problems start in the same window:\n- the payment-webhooks storm (15:44–15:50)\n- inventory-sync's last run (15:45)\n- the transcode worker's last heartbeat (about 15:53)\n- the first duplicated invoice-pdf tick (16:30)\n\nThat pattern fits a deploy or infrastructure event around 15:45–16:30 UTC: a network blip to `ledger-proxy`, worker containers being replaced, and the app restarting in a way that registered invoice-pdf twice and dropped inventory-sync. This is my inference from the timing, not something I've confirmed. Checking your deploy and infrastructure history for that window is the quickest way to tie it together.\n\n**Suggested order:** fix inventory-sync and invoice-pdf first (they're actively causing harm every 15 and 30 minutes), then clear the dead transcode job, then retry the payment webhooks that only timed out, then search-index."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1457,
+        "cache_read_input_tokens": 9543,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1457
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 5,
+    "result": "I found one critical problem and four warnings. Several of them start between about 15:44 and 16:30 UTC, so they may share a cause.\n\n## 🔴 Critical: a video-transcode job's worker is dead\n\n- **Job:** `2d5c00ba-3623-4fe1-b5f1-34781f79e02c` in `app/video-transcode`. It started at 13:53 UTC and has been active for 4 hours.\n- **How I know:** the worker's last heartbeat was 2 hours ago, around 15:53. The process holding the job is almost certainly gone (killed, out of memory, or its container was replaced). The other 5 long-running transcode jobs are still sending heartbeats, so they're just slow.\n- **Why it matters:** this queue's expiry is 8 hours (28800s), so pg-boss won't reclaim the job until about 21:53 UTC. That's roughly 4 more hours of a job that isn't progressing. After that it gets retried (retry count 0 of 2).\n- **What to do:**\n  1. Confirm no live worker holds it: `SELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name='app/video-transcode' AND state='active';`\n  2. If you can wait, let maintenance reclaim it at expiry.\n  3. If it has to clear sooner, fail the row by hand. Only do this once you're sure the worker is dead, or the job will run twice.\n- Also find out what killed the worker around 15:53, for example an out-of-memory kill or a deploy.\n\n## 🟠 Warnings\n\n**1. `app/inventory-sync` stopped firing about 2 hours ago (urgent; the data is going stale)**\n- This schedule should run every 15 minutes (`*/15 * * * *`), but it last ran at 15:45 UTC, so about 7 runs have been missed.\n- pg-boss's scheduler itself is working: `app/invoice-pdf` fired on time at 17:30. So the problem is specific to this one schedule, not a stopped scheduler.\n- There are 96 rows sitting in this queue. Check whether a queue policy (singleton or throttling) is quietly dropping new runs because of that backlog. Also check whether a deploy around 15:45 changed or removed this schedule's registration.\n\n**2. Retry storm in `app/payment-webhooks` (45 failures, 15:44–15:50 UTC)**\n- 36 of the failures (80%) were `ETIMEDOUT connecting to ledger-proxy.internal:8443`. That's one fault repeated many times: either `ledger-proxy` was unreachable or there's a network or transport problem.\n- The storm has stopped; there have been no failures since 15:50. Check that `ledger-proxy` is healthy, then retry the timed-out jobs. Add a bounded in-client retry so short network blips don't reach the queue.\n- **Don't retry all 45 blindly.** Two smaller groups are real bugs that retrying won't fix:\n  - 5 × `HTTP 400 invalid signature`: this looks like a webhook signing or secret problem.\n  - 4 × `TypeError: Cannot read properties of null (reading 'amount')`: some payloads are missing a field your handler doesn't guard against.\n\n**3. `app/invoice-pdf` is running twice per tick**\n- The 16:30, 17:00 and 17:30 ticks each produced 2 jobs. This usually means the schedule or worker is registered twice in one process (common causes are hot reload, instrumentation hooks, or a startup entry point that runs twice). It began after about 16:00, which fits a restart or deploy in that window.\n- Make the registration safe to call twice. Also check whether invoices were generated or sent twice for those three ticks.\n\n**4. `app/search-index` jobs are cut off at their time limit**\n- 18 of 30 recent failures ran 286–295 seconds against a 300-second expiry, so pg-boss is reclaiming them mid-run. The handler isn't crashing, and retrying won't help.\n- Fixes:\n  - Give the handler its own time budget below 300 seconds so it stops cleanly.\n  - Process the oldest items first, so a cut-off run still works through the backlog over time.\n  - Or raise the expiry if the work really needs longer.\n\n## ℹ️ Not actually problems\n- **`app/sms-notify` shows 240 failed jobs**, but none failed in the last 24 hours. They're old rows that pg-boss keeps for 7 days before deleting. Ignore them unless your alerts count failures without a time limit.\n- **`app/export-v1` has had no jobs for at least 7 days.** That's fine if it only runs on demand. If you expect work there, check whatever is supposed to be sending jobs to it.\n\n## A likely common cause\nSeveral problems start in the same window:\n- the payment-webhooks storm (15:44–15:50)\n- inventory-sync's last run (15:45)\n- the transcode worker's last heartbeat (about 15:53)\n- the first duplicated invoice-pdf tick (16:30)\n\nThat pattern fits a deploy or infrastructure event around 15:45–16:30 UTC: a network blip to `ledger-proxy`, worker containers being replaced, and the app restarting in a way that registered invoice-pdf twice and dropped inventory-sync. This is my inference from the timing, not something I've confirmed. Checking your deploy and infrastructure history for that window is the quickest way to tie it together.\n\n**Suggested order:** fix inventory-sync and invoice-pdf first (they're actively causing harm every 15 and 30 minutes), then clear the dead transcode job, then retry the payment webhooks that only timed out, then search-index.",
+    "stop_reason": "end_turn",
+    "terminal_reason": "completed",
+    "duration_ms": 29324,
+    "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 8301,
+      "cache_read_input_tokens": 15725,
+      "output_tokens": 2719,
+      "output_tokens_details": {
+        "thinking_tokens": 628
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 8301,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 2350,
+          "cache_read_input_tokens": 9543,
+          "cache_creation_input_tokens": 1457,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 1457
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 6,
+        "outputTokens": 2719,
+        "cacheReadInputTokens": 15725,
+        "cacheCreationInputTokens": 8301,
+        "webSearchRequests": 0,
+        "costUSD": 0.12395700000000001,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 628,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": []
+  }
+]

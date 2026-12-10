@@ -24,7 +24,7 @@ import { parseArgs } from 'node:util';
 import pg from 'pg';
 
 import { EFFORT, MODEL, QUESTION } from './agent.js';
-import { PLANTED } from './answer-key.js';
+import { PLANTED, SCENARIO_NAMES, useScenario } from './answer-key.js';
 import { chooseBackend } from './backends/select.js';
 import { CONDITION_NAMES, serverSpec, type ConditionName } from './conditions.js';
 import { writeResults, type RecordedRun } from './report.js';
@@ -42,9 +42,12 @@ const { values: args } = parseArgs({
     backend: { type: 'string', default: 'auto' },
     'max-cost': { type: 'string', default: '20' },
     'skip-setup': { type: 'boolean', default: false },
+    scenario: { type: 'string', default: 'default' },
     out: { type: 'string' },
   },
 });
+
+const scenario = useScenario(args.scenario);
 
 const trials = Number(args.trials);
 const maxCost = Number(args['max-cost']);
@@ -97,7 +100,7 @@ async function reseed(): Promise<void> {
   } finally {
     await admin.end();
   }
-  sh('node', ['chaos.mjs'], demoDir, { ...process.env, DEMO_DATABASE_URL: evalUrl });
+  sh('node', [scenario.seedScript], demoDir, { ...process.env, DEMO_DATABASE_URL: evalUrl });
 }
 
 async function main(): Promise<void> {
@@ -105,7 +108,8 @@ async function main(): Promise<void> {
   const backend = await chooseBackend(args.backend);
 
   const date = new Date().toLocaleDateString('sv-SE');
-  const outDir = path.resolve(args.out ?? path.join(here, 'results', date));
+  const stem = scenario.name === 'default' ? date : `${date}-${scenario.name}`;
+  const outDir = path.resolve(args.out ?? path.join(here, 'results', stem));
   mkdirSync(path.join(outDir, 'transcripts'), { recursive: true });
 
   const recorded: RecordedRun[] = [];
@@ -113,7 +117,7 @@ async function main(): Promise<void> {
 
   console.log(
     `\nModel ${MODEL} (effort ${EFFORT}), ${trials} trial(s) x ${conditions.length} condition(s), ` +
-      `backend ${backend.name}. Question: "${QUESTION}"\n`,
+      `backend ${backend.name}, scenario ${scenario.name} (${SCENARIO_NAMES.join('|')}). Question: "${QUESTION}"\n`,
   );
 
   trials: for (let trial = 1; trial <= trials; trial++) {

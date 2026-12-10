@@ -32,7 +32,7 @@ import {
   type ToolCallRecord,
 } from '../agent.js';
 import type { ServerSpec } from '../conditions.js';
-import { judgeSystemPrompt, judgeUserMessage, parseVerdict, VERDICT_SCHEMA } from '../judge.js';
+import { judgeSystemPrompt, judgeUserMessage, parseVerdict, verdictSchema } from '../judge.js';
 import { emptyUsage, type Usage } from '../usage.js';
 
 const RUN_TIMEOUT_MS = 20 * 60 * 1000;
@@ -267,7 +267,7 @@ export function claudeCodeBackend(): Backend {
           [
             ...baseArgs(judgeSystemPrompt()),
             '--json-schema',
-            JSON.stringify(VERDICT_SCHEMA),
+            JSON.stringify(verdictSchema()),
             '--output-format',
             'json',
           ],
