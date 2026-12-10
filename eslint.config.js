@@ -2,7 +2,10 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'coverage/**', 'node_modules/**'] },
+  // agent/ is its own package with its own dependencies; it lints itself with
+  // this same config (agent/eslint.config.js), so the server's lint never
+  // depends on the agent being installed.
+  { ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'agent/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommendedTypeChecked,
   {

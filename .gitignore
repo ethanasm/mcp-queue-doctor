@@ -12,3 +12,6 @@ coverage/
 
 # demo fixture generator has its own lockfile-less install
 examples/demo/node_modules/
+
+# triage agent state (incident notes, checkpoints, ledger)
+.triage/
