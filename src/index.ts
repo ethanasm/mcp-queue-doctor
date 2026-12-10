@@ -8,11 +8,14 @@ import { createLogProvider } from './logs/index.js';
 import { createAdapter } from './queue/factory.js';
 import { buildServer } from './server.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
+import { createWriteToolDeps, loadWriteConfig, type WriteConfig } from './write/index.js';
 
 function main(): void {
   let config;
+  let writeConfig: WriteConfig | null;
   try {
     config = loadConfig();
+    writeConfig = loadWriteConfig(process.env, process.argv.slice(2), config);
   } catch (err) {
     if (err instanceof ConfigError) {
       // Startup config failures predate the logger, and they are the most
@@ -29,13 +32,16 @@ function main(): void {
   const db = createReadOnlyDb(config);
   const adapter = createAdapter(db, config);
   const logProvider = createLogProvider(config, logger);
+  // Write deps are built once per process, outside the per-connection factory:
+  // one write pool and one confirmation store, whichever connection asks.
+  const writer = writeConfig === null ? undefined : createWriteToolDeps(writeConfig, config, logger);
 
   // serveStdio owns the protocol-era decision: the opening message pins the
   // connection to the 2026-07-28 revision (per-request `_meta`, no handshake)
   // or to the 2025 family (`initialize`), and the factory builds the one server
   // that connection keeps. Hand-wiring `server.connect(new StdioServerTransport())`
   // would serve 2025 clients only.
-  const stdio = serveStdio(({ era }) => buildServer({ adapter, config, logger, logProvider, era }), {
+  const stdio = serveStdio(({ era }) => buildServer({ adapter, config, logger, logProvider, era, writer }), {
     onerror: (err) =>
       logger.warn('MCP transport error', { event: 'server.transport_error', err: serializeError(err) }),
   });
@@ -55,6 +61,7 @@ function main(): void {
     }
     try {
       await db.close();
+      await writer?.db.close();
     } catch (err) {
       logger.warn('Error closing database pool', {
         event: 'server.shutdown.db_failed',
@@ -79,6 +86,10 @@ function main(): void {
     // HTTP the timeout and row cap are the endpoint's, not ours.
     transport: config.httpSql === null ? 'postgres' : 'http',
     ...(config.httpSql === null ? {} : { endpoint: config.httpSql.url }),
+    writes:
+      writeConfig === null
+        ? 'disabled'
+        : { enabled: true, target: writeConfig.target, maxJobsPerCall: writeConfig.maxJobsPerCall },
   });
 }
 

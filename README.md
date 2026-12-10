@@ -319,6 +319,61 @@ Timeouts bind as parameters via `set_config(..., is_local => true)` rather than
 being interpolated into SQL. The schema name — the one identifier that cannot be
 a bind parameter — is validated against an identifier grammar and quoted.
 
+That is the default, and the only mode over the HTTP transport. Writes exist,
+but only as a separate opt-in with its own connection, described next.
+
+## Write tools (opt-in)
+
+`retry_job`, `cancel_job` and `pause_queue` exist for the moment after a
+diagnosis, when the fix really is "retry these nine jobs". They are **not
+registered at all** unless you ask for them:
+
+```bash
+QUEUE_DOCTOR_WRITE_DATABASE_URL=postgres://queue_admin@127.0.0.1/app \
+  npx mcp-queue-doctor --allow-writes      # or QUEUE_DOCTOR_ALLOW_WRITES=1
+```
+
+- **A separate connection.** Writes go through their own pool
+  (`application_name=mcp-queue-doctor-writes`, one connection), configured by
+  their own URL. The read path is unchanged: still `BEGIN READ ONLY`, still
+  `default_transaction_read_only=on`. Setting the flag without the write URL, the
+  write URL without the flag, or either one alongside the HTTP transport is a
+  startup error. The HTTP transport stays read-only, and write tools do not
+  exist there.
+- **Every call is confirmed, and the confirmation says exactly what changes:**
+  the action, the queue, the database and schema, the job ids that will change,
+  the ones that will be skipped and why, and the count. If the client supports
+  MCP form elicitation, the server asks the user directly. Otherwise the first
+  call returns that preview plus a single-use token (128-bit, five minutes, in
+  memory), and only a second call that repeats the same action, queue and ids
+  with the token executes.
+- **What you confirmed is what happens.** Execution runs in one `READ WRITE`
+  transaction with a statement and lock timeout: it locks the rows, re-checks
+  each one, and aborts with nothing changed if the set that would change is no
+  longer the set you confirmed. At most `QUEUE_DOCTOR_WRITE_MAX_JOBS` ids per
+  call (default 50).
+- **Honest about the backend.** Each backend declares what it can do, and a tool
+  that the backend cannot support says so and names the alternative. It never
+  fakes the action:
+
+| Action | pg-boss | graphile-worker |
+|:---|:---|:---|
+| `retry_job` | `failed` → `retry`, one more attempt allowed, as pg-boss's `retry()` does | `reschedule_jobs()` to run now with one attempt left; locked jobs are skipped |
+| `cancel_job` | `created`/`retry`/`active` → `cancelled`, as pg-boss's `cancel()` does | No cancelled state exists: `permanently_fail_jobs()`, and the tool says so |
+| `pause_queue` | Unsupported: pg-boss has no queue-level pause in the database (`offWork` is per process) | Unsupported: no pause exists |
+
+Connect as a role that can update the queue tables and nothing else. The
+integration suite runs every action against real pg-boss 11/12 and
+graphile-worker and checks that every other row is identical afterwards.
+
+## On-call triage agent
+
+[`agent/`](agent) is a separate package: a LangGraph agent that polls
+`diagnose`, gathers evidence with the read tools, and proposes a specific fix
+with the write tools, then **stops and waits for a human**. It only ever sees
+the read-only tools. Approval is durable (a SQLite checkpoint), so you can
+approve from another shell an hour later. See [`agent/README.md`](agent/README.md).
+
 ## Log correlation (optional)
 
 Queue state says *that* a job failed; application logs usually say *why*. Point
@@ -385,6 +440,9 @@ get there.
 | `QUEUE_DOCTOR_MAX_ROWS` | `500` | Row cap per query (1–10000) |
 | `QUEUE_DOCTOR_LOG_LEVEL` | `info` | `debug`/`info`/`warn`/`error`/`silent` (stderr) |
 | `QUEUE_DOCTOR_THRESHOLDS` | — | JSON object overriding rule thresholds (see below) |
+| `QUEUE_DOCTOR_ALLOW_WRITES` | off | Register the write tools (same as `--allow-writes`) |
+| `QUEUE_DOCTOR_WRITE_DATABASE_URL` | — | Separate connection for writes; required with the flag, refused without it |
+| `QUEUE_DOCTOR_WRITE_MAX_JOBS` | `50` | Most job ids one write call may name (1–100) |
 
 See [`.env.example`](.env.example). Requires Node.js ≥ 20.11.
 
@@ -445,7 +503,8 @@ mcp-publisher publish
 - **Not a Redis queue tool.** Both supported backends are Postgres-native,
   which is what makes the read-only transaction guarantee possible at all.
   BullMQ and Celery would need a different safety story.
-- **Not a writer.** It will not retry, cancel, or purge anything.
+- **Not a writer by default.** Without `--allow-writes` it will not retry,
+  cancel, or purge anything, and it never purges.
 
 ## Roadmap
 
@@ -456,7 +515,8 @@ mcp-publisher publish
 - [x] Integration tests against real pg-boss 10/11/12 in CI
 - [x] Log correlation, so findings can cite application logs
 - [x] A second adapter (graphile-worker)
-- [ ] Opt-in write tools (`retry_job`, `cancel_job`) behind an explicit flag
+- [x] Opt-in write tools (`retry_job`, `cancel_job`) behind an explicit flag
+- [x] An on-call triage agent that proposes fixes and waits for approval
 - [ ] Configurable rule thresholds
 
 ## Development

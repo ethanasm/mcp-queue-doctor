@@ -82,3 +82,64 @@ jobs:
         env:
           QUEUE_DOCTOR_TEST_DATABASE_URL: postgres://queuedoctor:queuedoctor@127.0.0.1:5432/queuedoctor
         run: npm run test:integration
+
+  # The triage agent is its own package with its own dependencies (LangGraph,
+  # the Anthropic SDK), kept out of the server's install and lint. The e2e test
+  # runs the built server with writes enabled against the demo's chaos data
+  # and a scripted analyst: no model, no API key, and it proves that nothing is
+  # written before approval and that an approval writes only the previewed rows.
+  agent:
+    name: Triage agent
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: demo
+          POSTGRES_PASSWORD: demo
+          POSTGRES_DB: demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U demo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            agent/package-lock.json
+            examples/demo/package-lock.json
+
+      - run: npm ci
+      - run: npm run build
+      - run: npm ci
+        working-directory: agent
+      - run: npm ci
+        working-directory: examples/demo
+
+      - name: Lint
+        run: npm run lint
+        working-directory: agent
+
+      - name: Typecheck
+        run: npm run typecheck
+        working-directory: agent
+
+      - name: Test
+        run: npm test
+        working-directory: agent
+
+      - name: End to end against the demo
+        env:
+          TRIAGE_E2E_DATABASE_URL: postgres://demo:demo@127.0.0.1:5432/demo
+        run: npm run test:e2e
+        working-directory: agent

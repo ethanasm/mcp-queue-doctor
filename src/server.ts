@@ -7,6 +7,8 @@ import type { QueueAdapter } from './queue/types.js';
 import { createTasksExtension } from './tasks/extension.js';
 import type { TaskStore } from './tasks/store.js';
 import { registerTools } from './tools/index.js';
+import { registerWriteTools, WRITE_INSTRUCTIONS } from './tools/write.js';
+import type { WriteToolDeps } from './write/index.js';
 import { SERVER_NAME, SERVER_VERSION } from './version.js';
 
 export interface BuildServerDeps {
@@ -21,6 +23,8 @@ export interface BuildServerDeps {
    * exist only in 2026-07-28, so a `legacy` instance is built without them.
    */
   readonly era?: 'legacy' | 'modern';
+  /** Present only when writes were explicitly enabled. Absent, no write tool exists. */
+  readonly writer?: WriteToolDeps | undefined;
 }
 
 /**
@@ -43,7 +47,8 @@ export function buildServer(deps: BuildServerDeps): McpServer {
         'Diagnoses pg-boss job queues. Every tool is read-only: findings include the evidence they ' +
         'were drawn from and recommend recovery actions, but this server never mutates a queue. ' +
         'Start with `diagnose` to ask what is wrong; use the individual tools to drill into a ' +
-        'specific queue or job; call `server_info` if any result looks wrong or empty.',
+        'specific queue or job; call `server_info` if any result looks wrong or empty.' +
+        (deps.writer === undefined ? '' : WRITE_INSTRUCTIONS),
       extensions:
         deps.era === 'legacy'
           ? []
@@ -52,6 +57,7 @@ export function buildServer(deps: BuildServerDeps): McpServer {
   );
 
   registerTools(server, deps);
+  if (deps.writer !== undefined) registerWriteTools(server, deps.writer, deps.era);
 
   return server;
 }
