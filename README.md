@@ -138,7 +138,7 @@ credentials never leave your machine.
 | Tool | Answers |
 |:---|:---|
 | `diagnose` | **Start here.** Runs the whole rule catalog, returns ranked findings with evidence and recovery steps |
-| `queue_overview` | Per-queue counts by state, stuck jobs, and each queue's expiry/retention/retry config |
+| `queue_overview` | Per-queue counts by state, stuck jobs, and each queue's expiry/deletion/retry config |
 | `failed_jobs` | Failures in a window with error messages, plus a per-queue error-frequency breakdown |
 | `stuck_jobs` | Jobs active past a threshold, with age, expiry, and heartbeat staleness |
 | `missed_schedules` | Cron queues whose latest firing is older than their expression implies |

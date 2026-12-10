@@ -461,7 +461,7 @@ export const missedScheduleRule: Rule = (snapshot, thresholds) => {
 /**
  * Retention-window confusion — the meta-rule.
  *
- * pg-boss keeps terminal rows for the queue's retention, so an unbounded count
+ * pg-boss keeps finished rows for the queue's deleteAfterSeconds, so an unbounded count
  * of `failed` rows disagrees with a windowed one. Motivating incident: a
  * morning health email stayed yellow for days after the underlying bug was
  * fixed, contradicting the windowed check sitting next to it, because it was
@@ -481,7 +481,7 @@ export const retentionWindowRule: Rule = (snapshot, thresholds) => {
     const stale = queue.failedAllTime - queue.failedInWindow;
     if (stale < thresholds.retentionMismatchMin) continue;
 
-    const retentionSeconds = queue.config?.retentionSeconds ?? null;
+    const deleteAfterSeconds = queue.config?.deleteAfterSeconds ?? null;
 
     findings.push({
       rule: 'retention-window',
@@ -491,16 +491,16 @@ export const retentionWindowRule: Rule = (snapshot, thresholds) => {
       explanation:
         `${queue.queue} has ${queue.failedAllTime} rows in the failed state, but only ` +
         `${queue.failedInWindow} of them failed within the last ${formatDuration(snapshot.windowSeconds)}. ` +
-        'The rest are retained history, not current breakage — pg-boss keeps terminal rows for the ' +
-        `queue's retention period${retentionSeconds === null ? '' : ` (${formatDuration(retentionSeconds)})`} ` +
-        'before deleting them. Counting failed rows without a time bound reports failures from bugs ' +
+        'The rest are retained history, not current breakage — pg-boss keeps finished rows for the ' +
+        `queue's deleteAfterSeconds${deleteAfterSeconds === null ? '' : ` (${formatDuration(deleteAfterSeconds)})`} ` +
+        'before deleting them, once maintenance runs. Counting failed rows without a time bound reports failures from bugs ' +
         'that were fixed days ago.',
       evidence: {
         failedAllTime: queue.failedAllTime,
         failedInWindow: queue.failedInWindow,
         staleFailedRows: stale,
         windowSeconds: snapshot.windowSeconds,
-        retentionSeconds,
+        deleteAfterSeconds,
       },
       recovery: [
         {
@@ -601,16 +601,16 @@ export const deadQueueRule: Rule = (snapshot, thresholds) => {
     if (!Number.isFinite(ageSeconds) || ageSeconds < thresholds.idleQueueSeconds) continue;
 
     // An empty job table is not evidence the queue never ran — finished rows
-    // are deleted once they pass the queue's retention. So the strongest claim
-    // the data supports is "nothing in at least the retention window", and
+    // are deleted once they pass the queue's deleteAfterSeconds. So the strongest
+    // claim the data supports is "nothing in at least that long", and
     // saying that is more useful than the vaguer "holds no jobs": it is a
     // bounded statement an operator can check against when they last expected
-    // work. Retention is only known when the backend exposes queue config, so
+    // work. The window is only known when the backend exposes queue config, so
     // fall back to the unbounded wording rather than inventing a number.
-    const retentionSeconds = queue.config?.retentionSeconds ?? null;
+    const deleteAfterSeconds = queue.config?.deleteAfterSeconds ?? null;
     const quietFor =
-      retentionSeconds !== null && retentionSeconds > 0
-        ? Math.min(ageSeconds, retentionSeconds)
+      deleteAfterSeconds !== null && deleteAfterSeconds > 0
+        ? Math.min(ageSeconds, deleteAfterSeconds)
         : null;
     const quietClause =
       quietFor === null
@@ -629,13 +629,13 @@ export const deadQueueRule: Rule = (snapshot, thresholds) => {
         'stopped, or a handler whose registration was dropped in a refactor.' +
         (quietFor === null
           ? ''
-          : ` Finished rows are deleted after ${formatDuration(retentionSeconds ?? 0)}, so an empty table only ` +
+          : ` Finished rows are deleted after ${formatDuration(deleteAfterSeconds ?? 0)}, so an empty table only ` +
             'proves the queue has been idle that long — not that it has never run.'),
       evidence: {
         registeredAt: createdAt,
         ageSeconds,
         totalRows: 0,
-        ...(retentionSeconds === null ? {} : { retentionSeconds, idleAtLeastSeconds: quietFor }),
+        ...(deleteAfterSeconds === null ? {} : { deleteAfterSeconds, idleAtLeastSeconds: quietFor }),
       },
       recovery: [
         {

@@ -449,7 +449,7 @@ describe('dead-queue', () => {
           config: queueConfig({
             queue: 'app/legacy-export',
             createdAt: isoAgo(45 * 24 * 3600),
-            retentionSeconds: 14 * 24 * 3600,
+            deleteAfterSeconds: 14 * 24 * 3600,
           }),
         }),
       ],
@@ -459,7 +459,7 @@ describe('dead-queue', () => {
 
     expect(finding?.title).toMatch(/no jobs for at least 14d/);
     expect(finding?.evidence).toMatchObject({
-      retentionSeconds: 14 * 24 * 3600,
+      deleteAfterSeconds: 14 * 24 * 3600,
       idleAtLeastSeconds: 14 * 24 * 3600,
     });
   });
@@ -476,7 +476,7 @@ describe('dead-queue', () => {
           config: queueConfig({
             queue: 'app/recent',
             createdAt: isoAgo(10 * 24 * 3600),
-            retentionSeconds: 30 * 24 * 3600,
+            deleteAfterSeconds: 30 * 24 * 3600,
           }),
         }),
       ],
@@ -500,7 +500,7 @@ describe('dead-queue', () => {
           config: queueConfig({
             queue: 'app/unknown-retention',
             createdAt: isoAgo(45 * 24 * 3600),
-            retentionSeconds: null,
+            deleteAfterSeconds: null,
           }),
         }),
       ],
@@ -509,7 +509,7 @@ describe('dead-queue', () => {
     const [finding] = deadQueueRule(noRetention, T);
 
     expect(finding?.title).toMatch(/holds no jobs/);
-    expect(finding?.evidence).not.toHaveProperty('retentionSeconds');
+    expect(finding?.evidence).not.toHaveProperty('deleteAfterSeconds');
   });
 
   it('stays quiet for a freshly registered queue', () => {
