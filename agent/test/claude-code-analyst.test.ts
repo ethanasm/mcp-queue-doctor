@@ -111,4 +111,24 @@ describe('ClaudeCodeAnalyst', () => {
     const failed = JSON.stringify({ type: 'result', subtype: 'error_max_turns', is_error: true, result: 'stopped' });
     await expect(analyst(fake([init(), failed]).runner).analyse(FINDING)).rejects.toThrow(/error_max_turns/);
   });
+
+  it('keeps the result message when the CLI then exits non-zero', async () => {
+    // The CLI prints its error result, then exits 1 with nothing on stderr.
+    // The exit used to replace the result, leaving only "exited with 1".
+    const failed = JSON.stringify({
+      type: 'result',
+      subtype: 'error_during_execution',
+      is_error: true,
+      result: 'API Error: 529 overloaded',
+    });
+    const runner: ClaudeRunner = async function* () {
+      await Promise.resolve();
+      yield init();
+      yield failed;
+      throw new Error('claude exited with 1: no stderr');
+    };
+    await expect(analyst(runner).analyse(FINDING)).rejects.toThrow(
+      'Claude Code analysis failed (error_during_execution): API Error: 529 overloaded (claude exited with 1: no stderr)',
+    );
+  });
 });
