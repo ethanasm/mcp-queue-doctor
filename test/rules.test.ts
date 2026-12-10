@@ -248,6 +248,42 @@ describe('stuck-jobs', () => {
     expect(finding?.explanation).toMatch(/may simply be slow/);
   });
 
+  it('leaves out long-running jobs that are still heartbeating inside their expiry', () => {
+    const live = (activeSeconds: number) =>
+      stuckJob({
+        queue: 'ml/train',
+        activeSeconds,
+        expireSeconds: 12 * 3600,
+        heartbeatAgeSeconds: 20,
+        heartbeatSeconds: 60,
+      });
+    const allAlive = snapshot({
+      queues: [queueSummary({ queue: 'ml/train' })],
+      stuck: [live(3 * 3600), live(6 * 3600)],
+    });
+    expect(stuckJobsRule(allAlive, T)).toHaveLength(0);
+
+    const oneLost = snapshot({
+      queues: [queueSummary({ queue: 'ml/train' })],
+      stuck: [
+        live(3 * 3600),
+        live(6 * 3600),
+        stuckJob({
+          queue: 'ml/train',
+          activeSeconds: 4 * 3600,
+          expireSeconds: 12 * 3600,
+          heartbeatAgeSeconds: 2 * 3600,
+          heartbeatSeconds: 60,
+        }),
+      ],
+    });
+    const [finding] = stuckJobsRule(oneLost, T);
+    expect(finding?.severity).toBe('critical');
+    expect(finding?.title).toMatch(/^1 stuck job/);
+    expect(finding?.evidence).toMatchObject({ stuckCount: 1, liveLongRunning: 2, heartbeatAbandoned: 1 });
+    expect(finding?.explanation).toMatch(/other 2 long-running job\(s\).*not part of this finding/);
+  });
+
   it('puts the destructive step last and marks it dangerous', () => {
     const abandoned = snapshot({
       queues: [queueSummary({ queue: 'media/resize' })],

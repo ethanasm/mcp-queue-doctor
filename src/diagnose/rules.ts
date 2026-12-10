@@ -275,7 +275,19 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
 
   const findings: Finding[] = [];
 
-  for (const [queue, jobs] of byQueue) {
+  for (const [queue, active] of byQueue) {
+    // A job whose worker is heartbeating and which is inside its expiry is
+    // slow, not stuck: long-running work (transcodes, training) is normal.
+    // Without heartbeat data it cannot be told apart, so it stays in.
+    const alive = (job: (typeof active)[number]): boolean =>
+      job.heartbeatAgeSeconds !== null &&
+      job.heartbeatSeconds !== null &&
+      job.heartbeatAgeSeconds <= job.heartbeatSeconds * thresholds.heartbeatMissedMultiplier &&
+      !(job.expireSeconds !== null && job.activeSeconds > job.expireSeconds);
+    const jobs = active.filter((job) => !alive(job));
+    const live = active.length - jobs.length;
+    if (jobs.length === 0) continue;
+
     const abandoned = jobs.filter((job) => {
       if (job.heartbeatAgeSeconds === null || job.heartbeatSeconds === null) return false;
       return job.heartbeatAgeSeconds > job.heartbeatSeconds * thresholds.heartbeatMissedMultiplier;
@@ -291,7 +303,12 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
     const workerGone = abandoned.length > 0;
     const severity = workerGone || pastExpiry.length > 0 ? 'critical' : 'warning';
 
-    const explanation = workerGone
+    const liveNote =
+      live > 0
+        ? ` The other ${live} long-running job(s) in ${queue} are still heartbeating within their expiry, ` +
+          'so they are slow, not stuck, and are not part of this finding.'
+        : '';
+    const explanation = (workerGone
       ? `${abandoned.length} job(s) in ${queue} have a worker that stopped sending heartbeats — the process ` +
         'holding them is almost certainly gone (killed without a graceful shutdown, OOM, or a container ' +
         'replaced mid-job). The rows will stay active until pg-boss maintenance reclaims them at expiry.'
@@ -300,7 +317,8 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
           'pg-boss should have reclaimed them, so the maintenance loop may not be running — which would ' +
           'mean nothing is cleaning up any queue, not just this one.'
         : `${jobs.length} job(s) in ${queue} have been active for over ${formatDuration(snapshot.stuckAfterSeconds)}. ` +
-          'They may simply be slow; without heartbeat data this cannot be told apart from an abandoned worker.';
+          'They may simply be slow; without heartbeat data this cannot be told apart from an abandoned worker.') +
+      liveNote;
 
     findings.push({
       rule: 'stuck-jobs',
@@ -310,6 +328,7 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
       explanation,
       evidence: {
         stuckCount: jobs.length,
+        liveLongRunning: live,
         heartbeatAbandoned: abandoned.length,
         pastExpiry: pastExpiry.length,
         oldestActiveSeconds: oldest,
