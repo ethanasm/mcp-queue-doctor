@@ -1,5 +1,5 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 import type { Finding, QueueTools, ReadTool, WriteResponse, WriteToolName } from './types.js';
 
@@ -32,11 +32,12 @@ function parse(result: unknown): WriteResponse {
 /**
  * mcp-queue-doctor, spawned over stdio, as the agent's queue client.
  *
- * Deliberately does not declare the MCP elicitation capability. The agent's
- * human approval is durable (it can arrive hours later, from another
- * process), and an elicitation request cannot outlive the tool call that
- * raised it. So the server falls back to its preview-token protocol, and the
- * token is held by the graph's code, never by the model.
+ * Deliberately does not declare the MCP elicitation capability, in either
+ * protocol era. The agent's human approval is durable (it can arrive hours
+ * later, from another process), and neither a 2025 elicitation request nor a
+ * 2026-07-28 input_required round is meant to outlive the call that raised
+ * it. So the server falls back to its preview-token protocol, and the token
+ * is held by the graph's code, never by the model.
  */
 export class McpQueueTools implements QueueTools {
   readonly #client: Client;
