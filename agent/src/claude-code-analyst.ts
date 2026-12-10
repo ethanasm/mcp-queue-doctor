@@ -186,6 +186,30 @@ export class ClaudeCodeAnalyst implements Analyst {
     const evidence = new Set<string>(extractJobIds(JSON.stringify(finding)));
     let result: StreamMessage | undefined;
 
+    try {
+      await this.#read(lines, toolCalls, evidence, (message) => (result = message));
+    } catch (err) {
+      // A non-zero exit arrives after the stream ends, so the result message,
+      // which says why the run failed, has already been read. Keep it.
+      if (result !== undefined && (result.is_error === true || result.subtype !== 'success')) {
+        const why = err instanceof Error ? err.message : String(err);
+        throw new Error(`${failureText(result)} (${why})`, { cause: err });
+      }
+      throw err;
+    }
+
+    if (result === undefined) throw new Error('Claude Code ended without a result.');
+    if (result.is_error === true || result.subtype !== 'success') throw new Error(failureText(result));
+    const structured: unknown = result.structured_output ?? JSON.parse(result.result ?? 'null');
+    return toAnalysis(AnalysisOutput.parse(structured), toolCalls, evidence);
+  }
+
+  async #read(
+    lines: AsyncIterable<string>,
+    toolCalls: { name: string; args: Record<string, unknown> }[],
+    evidence: Set<string>,
+    onResult: (message: StreamMessage) => void,
+  ): Promise<void> {
     for await (const line of lines) {
       if (line.trim() === '') continue;
       let message: StreamMessage;
@@ -227,14 +251,11 @@ export class ClaudeCodeAnalyst implements Analyst {
         }
       }
 
-      if (message.type === 'result') result = message;
+      if (message.type === 'result') onResult(message);
     }
-
-    if (result === undefined) throw new Error('Claude Code ended without a result.');
-    if (result.is_error === true || result.subtype !== 'success') {
-      throw new Error(`Claude Code analysis failed (${result.subtype ?? 'error'}): ${result.result ?? ''}`.trim());
-    }
-    const structured: unknown = result.structured_output ?? JSON.parse(result.result ?? 'null');
-    return toAnalysis(AnalysisOutput.parse(structured), toolCalls, evidence);
   }
+}
+
+function failureText(result: StreamMessage): string {
+  return `Claude Code analysis failed (${result.subtype ?? 'error'}): ${result.result ?? ''}`.trim();
 }
