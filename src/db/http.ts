@@ -120,6 +120,12 @@ function errorForResponse(status: number, body: unknown, retryAfter: string | nu
 class HttpSqlClient implements QueryableClient {
   readonly #config: HttpSqlConfig;
   readonly #fetch: FetchLike;
+  /**
+   * Aborts this client's in-flight request. One client per `connect()`, so a
+   * cancel stops only the query it was meant for. The endpoint's own
+   * statement_timeout still bounds the far end, which cannot be reached.
+   */
+  readonly #cancelled = new AbortController();
 
   constructor(config: HttpSqlConfig, fetchImpl: FetchLike) {
     this.#config = config;
@@ -145,7 +151,10 @@ class HttpSqlClient implements QueryableClient {
           'content-type': 'application/json',
         },
         body: JSON.stringify({ query: text, params: values }),
-        signal: AbortSignal.timeout(this.#config.requestTimeoutMs),
+        signal: AbortSignal.any([
+          AbortSignal.timeout(this.#config.requestTimeoutMs),
+          this.#cancelled.signal,
+        ]),
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
@@ -185,6 +194,10 @@ class HttpSqlClient implements QueryableClient {
   release(): void {
     // Nothing to return to a pool: each query is an independent request.
   }
+
+  abortInFlight(): void {
+    this.#cancelled.abort();
+  }
 }
 
 /**
@@ -192,14 +205,18 @@ class HttpSqlClient implements QueryableClient {
  * the shape lets `ReadOnlyDb` stay unaware of which transport it is driving.
  */
 export class HttpSqlPool implements ClientPool {
-  readonly #client: HttpSqlClient;
+  readonly #config: HttpSqlConfig;
+  readonly #fetch: FetchLike;
 
   constructor(config: HttpSqlConfig, fetchImpl: FetchLike = globalThis.fetch.bind(globalThis)) {
-    this.#client = new HttpSqlClient(config, fetchImpl);
+    this.#config = config;
+    this.#fetch = fetchImpl;
   }
 
   connect(): Promise<QueryableClient> {
-    return Promise.resolve(this.#client);
+    // A fresh client per query costs one small object and keeps a cancel from
+    // reaching any query but its own.
+    return Promise.resolve(new HttpSqlClient(this.#config, this.#fetch));
   }
 
   end(): Promise<void> {

@@ -164,7 +164,10 @@ picks the era, so clients that still send `initialize` work unchanged.
 extension when a 2026-07-28 client declares that extension on the call: the
 `tools/call` answers at once with a task handle, and the client polls
 `tasks/get` until the diagnosis is ready. `tasks/cancel` marks the task
-cancelled; queries already in flight finish, and their result is discarded.
+cancelled and stops its queries already in flight: on a direct connection with
+`pg_cancel_backend` for that query's backend, over the HTTP transport by
+aborting the request (the endpoint's own `statement_timeout` bounds the far
+end). Expiry does the same.
 Every other client, and every other tool, gets the ordinary synchronous result.
 The polled result is exactly what the synchronous call returns. Tasks live in
 memory for the life of the server process and expire ten minutes after

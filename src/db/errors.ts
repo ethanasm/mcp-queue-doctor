@@ -44,6 +44,19 @@ export class QueryTimeoutError extends QueueDoctorDbError {
 }
 
 /**
+ * The caller gave up on the query (a cancelled task, say) and it was stopped.
+ * Distinct from `QueryTimeoutError`: Postgres reports both as `57014`, but one
+ * is a budget being hit and the other is a request being withdrawn, and only
+ * the first is worth telling an operator to tune.
+ */
+export class QueryCancelledError extends QueueDoctorDbError {
+  constructor(message: string, options: QueueDoctorDbErrorOptions = {}) {
+    super(message, options);
+    this.name = 'QueryCancelledError';
+  }
+}
+
+/**
  * A write reached the database despite the READ ONLY transaction. This should
  * be unreachable — every query this server issues is a SELECT — so it means a
  * bug, not a user error, and it is surfaced loudly rather than swallowed.

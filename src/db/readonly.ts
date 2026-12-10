@@ -1,4 +1,5 @@
-import { mapPostgresError } from './errors.js';
+import { currentSignal } from './cancellation.js';
+import { mapPostgresError, QueryCancelledError } from './errors.js';
 
 /**
  * The minimum a client must do for us. Declared structurally rather than
@@ -21,6 +22,18 @@ export interface QueryableClient {
     truncated?: boolean;
   }>;
   release(): void;
+  /**
+   * The server backend's pid. `pg` sets it on every connected client, and it is
+   * what `pg_cancel_backend` needs to stop a running statement.
+   */
+  readonly processID?: number;
+  /**
+   * Stop whatever this client is running, for transports that can do it
+   * themselves. The HTTP executor aborts its in-flight request. Not named
+   * `cancel`: `pg.Client` already has a `cancel(client, query)` with another
+   * meaning, and a duck-typed check would call it.
+   */
+  abortInFlight?(): void;
 }
 
 export interface ClientPool {
@@ -117,8 +130,19 @@ export class ReadOnlyDb {
     const statementTimeoutMs = overrides.statementTimeoutMs ?? this.#options.statementTimeoutMs;
     const maxRows = overrides.maxRows ?? this.#options.maxRows;
 
+    const signal = currentSignal();
+    throwIfCancelled(signal);
+
     const client = await this.#pool.connect();
     const startedAt = performance.now();
+    // A cancel that is still being delivered when this query finishes must land
+    // before the client goes back to the pool, or it could stop the next query
+    // that borrows the same backend.
+    let cancelling: Promise<void> | undefined;
+    const onAbort = (): void => {
+      cancelling ??= this.#cancel(client);
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     try {
       await client.query(TXN_BEGIN);
       await client.query(TXN_SET_STATEMENT_TIMEOUT, [String(statementTimeoutMs)]);
@@ -126,6 +150,9 @@ export class ReadOnlyDb {
         String(this.#options.idleInTransactionTimeoutMs),
       ]);
 
+      // A cancel that arrived during setup found the backend idle and stopped
+      // nothing, so check again before the statement that does the work.
+      throwIfCancelled(signal);
       const result = await client.query(sql, params);
       const all = (result.rows ?? []) as TRow[];
       // Either cap can bite: ours here, or the transport's before we saw the
@@ -140,8 +167,15 @@ export class ReadOnlyDb {
         elapsedMs: Math.round(performance.now() - startedAt),
       };
     } catch (err) {
+      if (signal?.aborted === true) {
+        throw new QueryCancelledError('query cancelled: the call it belonged to was cancelled', {
+          cause: err,
+        });
+      }
       throw mapPostgresError(err, 'query failed');
     } finally {
+      signal?.removeEventListener('abort', onAbort);
+      if (cancelling !== undefined) await cancelling;
       // The transaction is read-only, so rolling back is both correct and
       // cheaper than committing. If the connection already died the ROLLBACK
       // is moot — never let it mask the original error.
@@ -156,5 +190,36 @@ export class ReadOnlyDb {
 
   async close(): Promise<void> {
     await this.#pool.end();
+  }
+
+  /**
+   * Stop the statement `client` is running. A transport that can do it itself
+   * does; otherwise ask Postgres to cancel that backend's current statement
+   * from a second connection, which is the only way to interrupt a query in
+   * flight. `pg_cancel_backend` is a function call, so it runs under the
+   * connection-level read-only setting. Never throws: if the cancel cannot be
+   * delivered, `statement_timeout` still bounds the query.
+   */
+  async #cancel(client: QueryableClient): Promise<void> {
+    if (client.abortInFlight !== undefined) {
+      client.abortInFlight();
+      return;
+    }
+    if (typeof client.processID !== 'number') return;
+    let canceller: QueryableClient | undefined;
+    try {
+      canceller = await this.#pool.connect();
+      await canceller.query('select pg_cancel_backend($1)', [client.processID]);
+    } catch {
+      /* best effort; statement_timeout still applies */
+    } finally {
+      canceller?.release();
+    }
+  }
+}
+
+function throwIfCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) {
+    throw new QueryCancelledError('query cancelled: the call it belonged to was cancelled');
   }
 }
