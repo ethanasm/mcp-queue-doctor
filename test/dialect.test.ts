@@ -165,7 +165,7 @@ describe('SchemaRefs', () => {
   it('emits quoted, qualified identifiers', () => {
     expect(refs.jobTable).toBe('"pgboss"."job"');
     expect(refs.job('createdOn')).toBe('"created_on"');
-    expect(refs.queueCol('retentionSeconds')).toBe('"retention_seconds"');
+    expect(refs.queueCol('deleteAfterSeconds')).toBe('"deletion_seconds"');
   });
 
   it('refuses a column the running schema does not have', () => {

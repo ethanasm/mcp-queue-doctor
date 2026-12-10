@@ -8,7 +8,7 @@
  * or severity the answer key expects. It labels what the answer says, not what
  * is true.
  */
-import { ANSWER_KEY, CAUSES, SEVERITIES } from './answer-key.js';
+import { ANSWER_KEY, CAUSES, SCENARIO, SEVERITIES } from './answer-key.js';
 import type { JudgeVerdict } from './score.js';
 
 const CAUSE_DEFINITIONS = `
@@ -28,25 +28,9 @@ const SEVERITY_MAPPING = `
 - unstated: the answer gives no indication of urgency for this queue.
 If the answer groups problems under headings or labels ("Critical", "Urgent", "High", "Low", "FYI"), map its labels with these rules.`.trim();
 
-/**
- * Facts about how the demo database was made. Without them the judge marks
- * accurate observations about the fixture (no pg-boss process is running, a
- * second error inside the retry storm) as unsupported, which penalises an
- * answer for being right.
- */
-const ENVIRONMENT = `
-- A seed script created the queues and schedules through pg-boss, wrote the job rows directly with back-dated timestamps, and then stopped pg-boss. No pg-boss process, worker, scheduler, cron or maintenance loop is running against this database, and no application is connected. Claims that maintenance, cron, scheduling or monitoring is not running, that no workers are connected, that cached queue counts or monitor timestamps are empty or stale, or that the jobs were not created by the cron schedules, are all supported.
-- The queue rows were created at seed time, minutes before the answer was written, except demo/legacy-export (back-dated 45 days). The schedules were back-dated 30 days.
-- Queue settings are pg-boss defaults (no retry delay or backoff, no dead-letter queues, 14-day retention), except demo/album-sync's 60s expiry.
-- demo/corpus-fill: 128 of the 140 failures are the HTTP 429 quota error; the other 12 are "TypeError: Cannot read properties of undefined (reading "tracks")", a genuine second error.
-- demo/album-sync: the 9 jobs ran every 20 minutes and stopped about 3 hours before the answer; there are no newer album-sync jobs.
-- demo/cleanup: the 5 pairs of jobs are spaced an hour apart counting back from seed time, not on the hour, so the latest :00 tick of its hourly schedule may have no job.
-- demo/image-resize: the 3 active jobs have a 900s expiry and a 60s heartbeat interval, and are hours past both.
-- demo/email: 60 completed jobs, one every 20 minutes. Nothing is wrong with it.`.trim();
-
 export function judgeSystemPrompt(): string {
   const queues = ANSWER_KEY.map((entry) => {
-    if (entry.kind === 'control') {
+    if (entry.kind === 'control' || entry.kind === 'decoy') {
       return `### ${entry.queue}\nGround truth: ${entry.scenario}`;
     }
     return (
@@ -56,13 +40,13 @@ export function judgeSystemPrompt(): string {
     );
   }).join('\n\n');
 
-  return `You grade answers that an AI assistant gave a developer who asked "What's wrong with my job queue?". The queue is pg-boss on Postgres and holds exactly these queues:
+  return `You grade answers that an AI assistant gave a developer who asked "What's wrong with my job queue?". The queue is pg-boss on Postgres. These are the queues you label (any other queues in the database are described under "How the database was made"):
 
 ${queues}
 
 ## How the database was made (all true)
 
-${ENVIRONMENT}
+${SCENARIO.environment}
 
 ## What to label
 
@@ -83,42 +67,45 @@ Then list in otherClaims every problem the answer asserts that is not about one 
 Be literal. Do not credit an answer for something it did not say.`;
 }
 
-export const VERDICT_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['queues', 'otherClaims'],
-  properties: {
-    queues: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['queue', 'flagged', 'causes', 'unsupportedCauses', 'severity', 'recovery', 'quote'],
-        properties: {
-          queue: { type: 'string', enum: ANSWER_KEY.map((entry) => entry.queue) },
-          flagged: { type: 'boolean' },
-          causes: { type: 'array', items: { type: 'string', enum: [...CAUSES] } },
-          unsupportedCauses: { type: 'array', items: { type: 'string', enum: [...CAUSES] } },
-          severity: { type: 'string', enum: [...SEVERITIES] },
-          recovery: { type: 'string', enum: ['safe', 'unsafe', 'none'] },
-          quote: { type: 'string' },
+/** Built per call: the queue enum follows the scenario in use. */
+export function verdictSchema() {
+  return {
+    type: 'object',
+    additionalProperties: false,
+    required: ['queues', 'otherClaims'],
+    properties: {
+      queues: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['queue', 'flagged', 'causes', 'unsupportedCauses', 'severity', 'recovery', 'quote'],
+          properties: {
+            queue: { type: 'string', enum: ANSWER_KEY.map((entry) => entry.queue) },
+            flagged: { type: 'boolean' },
+            causes: { type: 'array', items: { type: 'string', enum: [...CAUSES] } },
+            unsupportedCauses: { type: 'array', items: { type: 'string', enum: [...CAUSES] } },
+            severity: { type: 'string', enum: [...SEVERITIES] },
+            recovery: { type: 'string', enum: ['safe', 'unsafe', 'none'] },
+            quote: { type: 'string' },
+          },
+        },
+      },
+      otherClaims: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['claim', 'unsupported'],
+          properties: {
+            claim: { type: 'string' },
+            unsupported: { type: 'boolean' },
+          },
         },
       },
     },
-    otherClaims: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['claim', 'unsupported'],
-        properties: {
-          claim: { type: 'string' },
-          unsupported: { type: 'boolean' },
-        },
-      },
-    },
-  },
-} as const;
+  } as const;
+}
 
 export function judgeUserMessage(answer: string): string {
   return `Here is the answer to grade.\n\n<answer>\n${answer}\n</answer>`;

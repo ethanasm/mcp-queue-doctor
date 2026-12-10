@@ -275,7 +275,19 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
 
   const findings: Finding[] = [];
 
-  for (const [queue, jobs] of byQueue) {
+  for (const [queue, active] of byQueue) {
+    // A job whose worker is heartbeating and which is inside its expiry is
+    // slow, not stuck: long-running work (transcodes, training) is normal.
+    // Without heartbeat data it cannot be told apart, so it stays in.
+    const alive = (job: (typeof active)[number]): boolean =>
+      job.heartbeatAgeSeconds !== null &&
+      job.heartbeatSeconds !== null &&
+      job.heartbeatAgeSeconds <= job.heartbeatSeconds * thresholds.heartbeatMissedMultiplier &&
+      !(job.expireSeconds !== null && job.activeSeconds > job.expireSeconds);
+    const jobs = active.filter((job) => !alive(job));
+    const live = active.length - jobs.length;
+    if (jobs.length === 0) continue;
+
     const abandoned = jobs.filter((job) => {
       if (job.heartbeatAgeSeconds === null || job.heartbeatSeconds === null) return false;
       return job.heartbeatAgeSeconds > job.heartbeatSeconds * thresholds.heartbeatMissedMultiplier;
@@ -291,7 +303,12 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
     const workerGone = abandoned.length > 0;
     const severity = workerGone || pastExpiry.length > 0 ? 'critical' : 'warning';
 
-    const explanation = workerGone
+    const liveNote =
+      live > 0
+        ? ` The other ${live} long-running job(s) in ${queue} are still heartbeating within their expiry, ` +
+          'so they are slow, not stuck, and are not part of this finding.'
+        : '';
+    const explanation = (workerGone
       ? `${abandoned.length} job(s) in ${queue} have a worker that stopped sending heartbeats — the process ` +
         'holding them is almost certainly gone (killed without a graceful shutdown, OOM, or a container ' +
         'replaced mid-job). The rows will stay active until pg-boss maintenance reclaims them at expiry.'
@@ -300,7 +317,8 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
           'pg-boss should have reclaimed them, so the maintenance loop may not be running — which would ' +
           'mean nothing is cleaning up any queue, not just this one.'
         : `${jobs.length} job(s) in ${queue} have been active for over ${formatDuration(snapshot.stuckAfterSeconds)}. ` +
-          'They may simply be slow; without heartbeat data this cannot be told apart from an abandoned worker.';
+          'They may simply be slow; without heartbeat data this cannot be told apart from an abandoned worker.') +
+      liveNote;
 
     findings.push({
       rule: 'stuck-jobs',
@@ -310,6 +328,7 @@ export const stuckJobsRule: Rule = (snapshot, thresholds) => {
       explanation,
       evidence: {
         stuckCount: jobs.length,
+        liveLongRunning: live,
         heartbeatAbandoned: abandoned.length,
         pastExpiry: pastExpiry.length,
         oldestActiveSeconds: oldest,
@@ -442,7 +461,7 @@ export const missedScheduleRule: Rule = (snapshot, thresholds) => {
 /**
  * Retention-window confusion — the meta-rule.
  *
- * pg-boss keeps terminal rows for the queue's retention, so an unbounded count
+ * pg-boss keeps finished rows for the queue's deleteAfterSeconds, so an unbounded count
  * of `failed` rows disagrees with a windowed one. Motivating incident: a
  * morning health email stayed yellow for days after the underlying bug was
  * fixed, contradicting the windowed check sitting next to it, because it was
@@ -462,7 +481,7 @@ export const retentionWindowRule: Rule = (snapshot, thresholds) => {
     const stale = queue.failedAllTime - queue.failedInWindow;
     if (stale < thresholds.retentionMismatchMin) continue;
 
-    const retentionSeconds = queue.config?.retentionSeconds ?? null;
+    const deleteAfterSeconds = queue.config?.deleteAfterSeconds ?? null;
 
     findings.push({
       rule: 'retention-window',
@@ -472,16 +491,16 @@ export const retentionWindowRule: Rule = (snapshot, thresholds) => {
       explanation:
         `${queue.queue} has ${queue.failedAllTime} rows in the failed state, but only ` +
         `${queue.failedInWindow} of them failed within the last ${formatDuration(snapshot.windowSeconds)}. ` +
-        'The rest are retained history, not current breakage — pg-boss keeps terminal rows for the ' +
-        `queue's retention period${retentionSeconds === null ? '' : ` (${formatDuration(retentionSeconds)})`} ` +
-        'before deleting them. Counting failed rows without a time bound reports failures from bugs ' +
+        'The rest are retained history, not current breakage — pg-boss keeps finished rows for the ' +
+        `queue's deleteAfterSeconds${deleteAfterSeconds === null ? '' : ` (${formatDuration(deleteAfterSeconds)})`} ` +
+        'before deleting them, once maintenance runs. Counting failed rows without a time bound reports failures from bugs ' +
         'that were fixed days ago.',
       evidence: {
         failedAllTime: queue.failedAllTime,
         failedInWindow: queue.failedInWindow,
         staleFailedRows: stale,
         windowSeconds: snapshot.windowSeconds,
-        retentionSeconds,
+        deleteAfterSeconds,
       },
       recovery: [
         {
@@ -582,16 +601,16 @@ export const deadQueueRule: Rule = (snapshot, thresholds) => {
     if (!Number.isFinite(ageSeconds) || ageSeconds < thresholds.idleQueueSeconds) continue;
 
     // An empty job table is not evidence the queue never ran — finished rows
-    // are deleted once they pass the queue's retention. So the strongest claim
-    // the data supports is "nothing in at least the retention window", and
+    // are deleted once they pass the queue's deleteAfterSeconds. So the strongest
+    // claim the data supports is "nothing in at least that long", and
     // saying that is more useful than the vaguer "holds no jobs": it is a
     // bounded statement an operator can check against when they last expected
-    // work. Retention is only known when the backend exposes queue config, so
+    // work. The window is only known when the backend exposes queue config, so
     // fall back to the unbounded wording rather than inventing a number.
-    const retentionSeconds = queue.config?.retentionSeconds ?? null;
+    const deleteAfterSeconds = queue.config?.deleteAfterSeconds ?? null;
     const quietFor =
-      retentionSeconds !== null && retentionSeconds > 0
-        ? Math.min(ageSeconds, retentionSeconds)
+      deleteAfterSeconds !== null && deleteAfterSeconds > 0
+        ? Math.min(ageSeconds, deleteAfterSeconds)
         : null;
     const quietClause =
       quietFor === null
@@ -610,13 +629,13 @@ export const deadQueueRule: Rule = (snapshot, thresholds) => {
         'stopped, or a handler whose registration was dropped in a refactor.' +
         (quietFor === null
           ? ''
-          : ` Finished rows are deleted after ${formatDuration(retentionSeconds ?? 0)}, so an empty table only ` +
+          : ` Finished rows are deleted after ${formatDuration(deleteAfterSeconds ?? 0)}, so an empty table only ` +
             'proves the queue has been idle that long — not that it has never run.'),
       evidence: {
         registeredAt: createdAt,
         ageSeconds,
         totalRows: 0,
-        ...(retentionSeconds === null ? {} : { retentionSeconds, idleAtLeastSeconds: quietFor }),
+        ...(deleteAfterSeconds === null ? {} : { deleteAfterSeconds, idleAtLeastSeconds: quietFor }),
       },
       recovery: [
         {

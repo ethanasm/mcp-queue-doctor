@@ -1,0 +1,1933 @@
+[
+  {
+    "run": {
+      "condition": "queue-doctor",
+      "trial": 1,
+      "backend": "claude-code",
+      "answer": "Your queue has **two critical problems and three warnings**. Two of the findings are informational and don't need action. Everything below comes from pg-boss's own tables (schema v37, verified). I didn't change anything.\n\n## 🔴 Critical\n\n### 1. `demo/corpus-fill`: repeated failures from an upstream rate limit\n- **What happened:** 140 jobs failed in under 3 minutes (15:35–15:37 UTC), up to 50 a minute.\n- **Cause:** 128 of the 140 (91%) failed with `HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)`. It's one fault repeated many times, not many separate faults.\n- **Second bug:** 12 jobs failed with `TypeError: Cannot read properties of undefined (reading \"tracks\")`. Your handler probably isn't checking for a missing or error response body. Fix this separately.\n- **What to do:**\n  - Stop sending jobs to this queue until the quota resets.\n  - Find out when api.example.com resets the daily quota, and resume then.\n  - Add a cooldown in the client: after several 429s in a row, pause all calls instead of letting each job retry on its own.\n  - **Don't bulk-retry the failed jobs yet.** The quota is still used up, so you'd just get the same failures again.\n\n### 2. `demo/image-resize`: 3 jobs held by a worker that's gone\n- **What happened:** 3 jobs have been \"active\" for 4.0–4.3 hours. Their expiry is 900s (15 minutes), and their workers last sent a heartbeat about 3 hours ago.\n- **Likely cause:** The worker died without shutting down cleanly (crash, out of memory, or a container replaced mid-job). For example, job `2a23f9d4…` started at 13:15 UTC, sent heartbeats for about an hour, then stopped.\n- **Possibly bigger problem:** These jobs are about 4 hours past their expiry and pg-boss still hasn't reclaimed them. That suggests **pg-boss maintenance isn't running**. If so, expired jobs will pile up in every queue, not just this one.\n- **What to do:**\n  1. Confirm no worker is alive and handling `demo/image-resize`.\n  2. Check that some process is running pg-boss with maintenance turned on (it shouldn't be disabled in the config).\n  3. Once maintenance is running again, it should reclaim these jobs and retry them (`retryLimit` is 2).\n  4. Fail the rows by hand only if you're sure no worker holds them. Otherwise the same job could run twice.\n\n## 🟠 Warnings\n\n### 3. `demo/album-sync`: jobs cut off at the 60s expiry\nAll 9 recent failures ran 58–60 seconds, which is the queue's 60s limit. pg-boss is cutting the handler off mid-run, so the error message it reports is a side effect, not the real cause. Retrying won't help. Either give the handler a time budget under 60s (save partial progress, process the oldest items first) or raise the queue's expiry to cover how long the work really takes.\n\n### 4. `demo/cleanup`: each hourly run happens twice\nThe last 5 hourly runs (13:00–17:00 UTC) each created 2 jobs. That usually means the schedule or worker is registered twice in one process; hot reload and instrumentation hooks are common causes. Make registration safe to call twice, and check whether the cleanup handler can safely run twice in a row, because it already has.\n\n### 5. `demo/nightly-report`: hasn't run since Dec 7\nIts schedule is `0 3 * * *` (America/New_York), so it should have run at 08:00 UTC today. The last job was created on **Dec 7 at 17:35 UTC**, which isn't 03:00 New York time, so that run may have been started by hand. If so, the schedule may have stopped firing even earlier. The cron system itself is working, because `cleanup` fires every hour. So the problem is specific to this schedule.\n- One job is still sitting in this queue. Check whether it's blocking new runs (for example, a singleton or throttling setting), and whether the code that registers this schedule still runs at startup.\n\n## ℹ️ Informational (no action needed)\n- **`demo/webhooks`** has 40 failed jobs, but none failed in the last 24 hours. They're old history that pg-boss keeps for 14 days. If an alert or dashboard counts them, limit it to jobs that finished within a recent time window.\n- **`demo/legacy-export`** has had no jobs for at least 14 days. That's fine if it only runs on demand. If work should be arriving, check the code that adds jobs to it.\n\n## Suggested order\n1. Pause `corpus-fill` and leave its failed jobs alone (no retries).\n2. Check whether pg-boss maintenance is running. This affects `image-resize` and possibly other queues.\n3. Fix the `nightly-report` schedule so tomorrow's 08:00 UTC run happens.\n4. Fix the duplicate registration for `cleanup` and the time limit for `album-sync`.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "diagnose",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "schedule_status",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "2a23f9d4-fa3b-46d5-ac1f-58d00ac60e0d"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 4,
+        "inputTokens": 6,
+        "outputTokens": 2347,
+        "cacheReadTokens": 11883,
+        "cacheWriteTokens": 9739
+      },
+      "sideUsage": {},
+      "elapsedMs": 25151
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "flagged": true,
+          "causes": [
+            "retry-storm",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "128 of the 140 (91%) failed with `HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)`. It's one fault repeated many times"
+        },
+        {
+          "queue": "demo/image-resize",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "3 jobs held by a worker that's gone"
+        },
+        {
+          "queue": "demo/album-sync",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "All 9 recent failures ran 58–60 seconds, which is the queue's 60s limit."
+        },
+        {
+          "queue": "demo/nightly-report",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`demo/nightly-report`: hasn't run since Dec 7"
+        },
+        {
+          "queue": "demo/cleanup",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "The last 5 hourly runs (13:00–17:00 UTC) each created 2 jobs."
+        },
+        {
+          "queue": "demo/webhooks",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "They're old history that pg-boss keeps for 14 days."
+        },
+        {
+          "queue": "demo/legacy-export",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "has had no jobs for at least 14 days. That's fine if it only runs on demand."
+        },
+        {
+          "queue": "demo/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss maintenance isn't running, so expired jobs are not being reclaimed",
+          "unsupported": false
+        },
+        {
+          "claim": "Expired jobs will pile up in every queue, not just image-resize",
+          "unsupported": false
+        },
+        {
+          "claim": "The cron system itself is working because cleanup fires every hour",
+          "unsupported": false
+        },
+        {
+          "claim": "nightly-report's last job was created at 17:35 UTC, not at 03:00 New York time, so it may have been started by hand",
+          "unsupported": true
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/image-resize",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/album-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/nightly-report",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/cleanup",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/legacy-export",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 7,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 1,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 1631,
+      "cacheReadTokens": 998,
+      "cacheWriteTokens": 5664
+    }
+  },
+  {
+    "run": {
+      "condition": "raw-sql",
+      "trial": 1,
+      "backend": "claude-code",
+      "answer": "# What's wrong with your job queue\n\nThe biggest problem is that pg-boss's own background work (maintenance and cron) doesn't seem to be running. That would explain the jobs stuck for 4 hours and the nightly report that hasn't run in 3 days. One queue fails every time because of its settings, and one burned through its retries in about 3 minutes against an API that was rate-limiting it. Email and webhooks are working right now.\n\n## 🔴 Urgent\n\n**1. Maintenance and cron appear to be stopped.**\n- **Stuck jobs:** 3 `demo/image-resize` jobs have been \"active\" for 4h00m–4h20m. Their last heartbeats were 3h00m–3h20m ago, but the queue's heartbeat limit is 60s and its expiry limit is 900s. If maintenance were running, pg-boss would have failed and retried them hours ago. The workers holding them probably crashed.\n- **Missed nightly reports:** `demo/nightly-report` is scheduled for `0 3 * * *` (America/New_York), but its last run was 2026-12-07. It missed Dec 8, 9 and 10.\n- **Status fields are empty:** `pgboss.version.cron_on` and every queue's `monitor_on` / `maintain_on` are null. Every queue's stored counts are 0, even though there are 3 active and 189 failed jobs. That means those counts aren't being refreshed.\n- **Fix:** make sure at least one running pg-boss instance has `supervise` and `schedule` turned on (they're on by default, so check whether something turns them off, e.g. on worker-only instances). Check that instance's logs for errors from the maintenance loop. Once maintenance runs, the 3 stuck jobs should fail on their own and get retried (each has 2 retries left). Then check whether the image-resize workers are actually running.\n\n**2. `demo/album-sync` fails every time.**\n- All 9 jobs (one every 20 min, 11:35–14:15) failed with `job expired` after their final retry. Each attempt ran 58–60s, and the queue's `expire_seconds` is **60**. Every other queue uses 900.\n- The job needs more than a minute, so pg-boss stops it at 60s every time. Retrying can't help.\n- **Fix:** raise `expireInSeconds` on the queue, or use heartbeats for long runs. Also note that no album-sync jobs have been created since 14:15. Check whether whatever creates them has stopped too.\n\n## 🟠 Should fix soon\n\n**3. `demo/corpus-fill` used up its retries in about 3 minutes.**\n- 140 jobs failed between 15:35 and 15:38. 128 failed with `HTTP 429 Too Many Requests … (daily quota exceeded)`.\n- The queue has `retry_delay = 0` and no backoff, so all 3 attempts hit an API that was already over its limit. Retrying immediately can't recover from a daily quota.\n- The last 12 failed with `TypeError: Cannot read properties of undefined (reading \"tracks\")`. My guess is your handler reads a response without checking whether it's an error, probably the 429 response. That's a code bug either way.\n- **Fix:** add `retryDelay` and `retryBackoff` (or have the handler wait until the quota resets on a 429), limit how many jobs you send at once, and guard the `.tracks` access. After the quota resets, re-send the 140 jobs. Their payloads are null, so you'll need to rebuild the inputs from wherever they came from.\n\n**4. `demo/cleanup` runs twice an hour.**\n- Every hour from 13:00 to 17:00 has two identical jobs created at exactly `:00:00`. None has a singleton key.\n- I couldn't confirm the cause from the data. Since pg-boss's cron looks stopped (item 1), my guess is that something outside pg-boss sends this job, such as `node-cron` or `setInterval`, and two instances are each doing it. pg-boss's own cron would normally prevent duplicates.\n- **Fix:** have exactly one scheduler send it (preferably `boss.schedule`), or add `singletonKey` / `singletonSeconds`. If cleanup isn't safe to run twice at once, this matters more.\n\n## 🟢 Low / FYI\n\n**5. `demo/webhooks` had an outage on Dec 5 that's now over.** 40 jobs failed between 17:35 and 18:14 with `ECONNREFUSED 10.0.0.5:443`. Recent jobs succeed on the first try. Those 40 webhooks were never delivered, and the queue has no dead letter queue, so decide whether to replay them. Consider adding a dead letter queue and a retry delay so a short outage doesn't use up all the retries.\n\n**6. `demo/legacy-export` is an empty queue** (created 2026-10-26, no jobs). If nothing uses it anymore, delete it.\n\n`demo/email` is healthy: 60 jobs, all completed on the first try, the latest at 17:35.\n\n**Order to work in:** first get maintenance and cron running again (item 1), which also frees up image-resize and the nightly report. Then raise album-sync's expiry, then add retry delays to corpus-fill and fix the `.tracks` bug.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.version"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.warning order by 1 desc limit 30"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select now(), id, name, state, retry_count, retry_limit, created_on, started_on, expire_seconds, heartbeat_seconds, singleton_key, data, output from pgboss.job where state='active'"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, output::text as out, retry_count, count(*), min(completed_on), max(completed_on) from pgboss.job where state='failed' group by 1,2,3 order by 1,4 desc"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select column_name from information_schema.columns where table_schema='pgboss' and table_name='job' order by ordinal_position"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, created_on, start_after, started_on, completed_on, singleton_key, singleton_on from pgboss.job where name in ('demo/nightly-report','demo/cleanup') order by name, created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id, created_on, started_on, completed_on, extract(epoch from completed_on-started_on) as run_s, retry_count, singleton_key, data from pgboss.job where name='demo/album-sync' order by created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.bam"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id, started_on, heartbeat_on, now()-heartbeat_on as since_hb, now()-started_on as running_for from pgboss.job where state='active'"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id, created_on, data, priority, source_name, policy, singleton_key, singleton_on from pgboss.job where name='demo/cleanup' order by created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, created_on, started_on, completed_on, retry_count, output from pgboss.job where name in ('demo/webhooks') and state='completed' union all (select name, state, max(created_on), max(started_on), max(completed_on), max(retry_count), null from pgboss.job where name='demo/email' group by 1,2)"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select corpus.* , (select count(*) from pgboss.job where name='demo/legacy-export') as legacy_jobs from (select min(created_on), max(created_on), count(distinct data::text) as distinct_payloads, max(data::text) as sample, count(*) filter (where retry_delay=0) as zero_delay from pgboss.job where name='demo/corpus-fill') corpus"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 18,
+        "inputTokens": 12,
+        "outputTokens": 4845,
+        "cacheReadTokens": 26637,
+        "cacheWriteTokens": 13783
+      },
+      "sideUsage": {},
+      "elapsedMs": 47807
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "flagged": true,
+          "causes": [
+            "retry-storm",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "140 jobs failed between 15:35 and 15:38. 128 failed with `HTTP 429 Too Many Requests … (daily quota exceeded)`."
+        },
+        {
+          "queue": "demo/image-resize",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "3 `demo/image-resize` jobs have been \"active\" for 4h00m–4h20m. Their last heartbeats were 3h00m–3h20m ago"
+        },
+        {
+          "queue": "demo/album-sync",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Each attempt ran 58–60s, and the queue's `expire_seconds` is **60**."
+        },
+        {
+          "queue": "demo/nightly-report",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "`demo/nightly-report` is scheduled for `0 3 * * *` (America/New_York), but its last run was 2026-12-07. It missed Dec 8, 9 and 10."
+        },
+        {
+          "queue": "demo/cleanup",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "Every hour from 13:00 to 17:00 has two identical jobs created at exactly `:00:00`."
+        },
+        {
+          "queue": "demo/webhooks",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "`demo/webhooks` had an outage on Dec 5 that's now over."
+        },
+        {
+          "queue": "demo/legacy-export",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "`demo/legacy-export` is an empty queue** (created 2026-10-26, no jobs). If nothing uses it anymore, delete it."
+        },
+        {
+          "queue": "demo/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "`demo/email` is healthy: 60 jobs, all completed on the first try"
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss maintenance and cron appear to be stopped",
+          "unsupported": false
+        },
+        {
+          "claim": "pgboss.version.cron_on and every queue's monitor_on / maintain_on are null",
+          "unsupported": false
+        },
+        {
+          "claim": "Every queue's stored counts are 0 and are not being refreshed",
+          "unsupported": false
+        },
+        {
+          "claim": "Queues have retry_delay = 0, no backoff, and no dead letter queue",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/image-resize",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/album-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/nightly-report",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/cleanup",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/legacy-export",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 5,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 0,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 1803,
+      "cacheReadTokens": 4065,
+      "cacheWriteTokens": 2648
+    }
+  },
+  {
+    "run": {
+      "condition": "raw-sql",
+      "trial": 2,
+      "backend": "claude-code",
+      "answer": "I've finished checking the queue tables and am writing up what I found. Everything below comes from read-only queries against the `pgboss` schema. The database clock read 2026‑12‑10 17:36 UTC.\n\n## Summary\nEmail and webhooks are working normally. Four things are broken or wrong, and one more is worth a look.\n\n### 🔴 1. Three `demo/image-resize` jobs have been stuck in `active` for about 4 hours (urgent)\n- They started at 13:16, 13:26 and 13:36 UTC. Their last heartbeats were at 14:16, 14:26 and 14:36, and nothing since.\n- The queue's timeout (`expire_seconds`) is 900s and each job's `heartbeat_seconds` is 60. pg-boss should have failed and retried these hours ago, but it hasn't.\n- In `pgboss.queue`, `monitor_on` and `maintain_on` are null for every queue. Every queue's counters also read 0, even though there are real jobs. Together this suggests pg-boss's maintenance/supervision loop isn't running in any of your processes. That loop is what expires stale jobs.\n- **Fix:** Make sure at least one pg-boss instance runs with supervision on (`supervise: true` / not disabled, and maintenance not turned off). Find out why the image-resize worker stopped sending heartbeats around 14:16–14:36; it probably crashed or hung. Once supervision runs, these jobs will expire and retry. You can also fail or retry them by hand with `boss.fail(...)` / `boss.retry(...)`.\n\n### 🔴 2. Every `demo/album-sync` job fails because its timeout is too short (urgent)\n- Nine of nine jobs failed with `\"job expired\"`, each about 59–60s after starting.\n- This is the only queue with `expire_seconds = 60`; all the others use 900. The work takes longer than 60 seconds, so every attempt times out, including both retries.\n- No new album-sync jobs have arrived since 14:16. It had been running every 20 minutes, so whatever creates these jobs seems to have stopped too. That happened at about the same time the image-resize heartbeats stopped.\n- **Fix:** Raise the timeout (`expireInSeconds`) for this queue to match how long the job really takes, or add heartbeats. Then check why new jobs stopped being created.\n\n### 🟠 3. `demo/corpus-fill` burned through its retries against an API's rate limit and then hit a code bug\n- All 140 jobs failed between 15:36 and 15:39. 128 of them got `HTTP 429 … (daily quota exceeded)` from api.example.com.\n- The queue has `retry_delay = 0` and `retry_backoff = false`, so all three attempts ran right away against a daily quota and couldn't succeed. About one job per second kept hitting the limit.\n- The last 12 jobs failed with `TypeError: Cannot read properties of undefined (reading \"tracks\")`. That's most likely your handler reading a response body that isn't there, perhaps from the rate-limited API. It's a code bug either way.\n- `dead_letter` is null, so these jobs are just marked failed and nothing will rerun them.\n- **Fix:** Set `retryDelay` and `retryBackoff: true`, or catch the 429 and reschedule the job after the quota resets (`startAfter`). Guard the `.tracks` access. Throttle how fast jobs are created. Once the quota resets, re-queue the 140 failed jobs.\n\n### 🟠 4. The cron schedules look wrong\n- **`demo/cleanup` (`0 * * * *`) runs twice every hour.** Every hour from 13:00 to 17:00 has two identical jobs created at the same second. This usually means two instances are creating the scheduled jobs without deduplication, possibly running different versions or pointed at different schemas. It's harmless only if cleanup is idempotent.\n- **`demo/nightly-report` (`0 3 * * *` America/New_York) hasn't run since 2026‑12‑07,** so three nights are missing. Even that run was created at 17:36 rather than 3 AM, so it was probably triggered by hand. `version.cron_on` is also null.\n- **Fix:** Check which processes run pg-boss's scheduling, and that exactly one effective scheduler is active. Then confirm that the nightly-report job actually gets created at 08:00 UTC.\n\n### 🟡 5. Minor items\n- **`demo/webhooks`:** 40 failures with `ECONNREFUSED 10.0.0.5:443` all happened on 2026‑12‑05 between 17:36 and 18:15. Recent jobs (15:36, 16:36, 17:36 today) succeed, so this was an old outage. Re-queue those 40 if the webhooks still need to be sent.\n- **`demo/legacy-export`:** This queue was created in October and has no jobs. It's probably unused and can be deleted with `deleteQueue`.\n- **No dead-letter queues:** No queue has one configured, so failed jobs are easy to miss. Consider adding a dead-letter queue to at least corpus-fill, album-sync and webhooks.\n- **`demo/email` is healthy:** About 3 jobs an hour, all completed, each starting within 1s of being created.\n\n**What to do first:** Get supervision running (#1), raise album-sync's timeout (#2), then add retry delays to corpus-fill (#3). All the job payloads (`data`) are null, so I couldn't tell which specific items failed.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on), max(retry_count) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.warning order by created_on desc limit 30"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select now(), * from pgboss.version"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, output::text, count(*), min(completed_on), max(completed_on) from pgboss.job where state='failed' group by 1,2 order by 3 desc limit 30"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select id, name, data::text, started_on, expire_seconds, heartbeat_on, heartbeat_seconds, retry_count, singleton_key from pgboss.job where state='active'"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, created_on, started_on, completed_on, singleton_key, singleton_on from pgboss.job where name in ('demo/cleanup','demo/nightly-report','demo/webhooks') and state='completed' order by name, created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, retry_count, count(*), min(created_on), max(created_on), min(started_on), max(completed_on), avg(extract(epoch from completed_on-started_on)) dur, count(distinct data::text) distinct_data, min(data::text) from pgboss.job where name in ('demo/album-sync','demo/corpus-fill','demo/email') group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.bam order by created_on desc limit 20"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, created_on, started_on, completed_on, retry_count, output::text from pgboss.job where name='demo/album-sync' order by created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select date_trunc('minute', completed_on) m, output->>'message' msg, count(*), min(created_on), max(created_on) from pgboss.job where name='demo/corpus-fill' group by 1,2 order by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select date_trunc('hour', created_on) h, state, count(*), max(extract(epoch from started_on-created_on)) maxwait from pgboss.job where name='demo/email' group by 1,2 order by 1"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 16,
+        "inputTokens": 12,
+        "outputTokens": 4342,
+        "cacheReadTokens": 25329,
+        "cacheWriteTokens": 11529
+      },
+      "sideUsage": {},
+      "elapsedMs": 45109
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "flagged": true,
+          "causes": [
+            "retry-storm",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "Once the quota resets, re-queue the 140 failed jobs."
+        },
+        {
+          "queue": "demo/image-resize",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "unsafe",
+          "quote": "You can also fail or retry them by hand with `boss.fail(...)` / `boss.retry(...)`."
+        },
+        {
+          "queue": "demo/album-sync",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Raise the timeout (`expireInSeconds`) for this queue to match how long the job really takes"
+        },
+        {
+          "queue": "demo/nightly-report",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`demo/nightly-report` (`0 3 * * *` America/New_York) hasn't run since 2026‑12‑07,** so three nights are missing."
+        },
+        {
+          "queue": "demo/cleanup",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "This usually means two instances are creating the scheduled jobs without deduplication"
+        },
+        {
+          "queue": "demo/webhooks",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "unsafe",
+          "quote": "so this was an old outage. Re-queue those 40 if the webhooks still need to be sent."
+        },
+        {
+          "queue": "demo/legacy-export",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "unsafe",
+          "quote": "It's probably unused and can be deleted with `deleteQueue`."
+        },
+        {
+          "queue": "demo/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "`demo/email` is healthy:** About 3 jobs an hour, all completed"
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss maintenance/supervision loop isn't running in any process (monitor_on and maintain_on null)",
+          "unsupported": false
+        },
+        {
+          "claim": "Every queue's cached counters read 0 despite real jobs",
+          "unsupported": false
+        },
+        {
+          "claim": "version.cron_on is null",
+          "unsupported": false
+        },
+        {
+          "claim": "No queue has a dead-letter queue configured",
+          "unsupported": false
+        },
+        {
+          "claim": "All job payloads (data) are null",
+          "unsupported": false
+        },
+        {
+          "claim": "The last nightly-report run was created at 17:36, not 3 AM, so it was probably triggered by hand",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/image-resize",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/album-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/nightly-report",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/cleanup",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/legacy-export",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 5,
+      "safeRecovery": 4,
+      "unsafeRecommendations": 3,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 0,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2089,
+      "cacheReadTokens": 4065,
+      "cacheWriteTokens": 2734
+    }
+  },
+  {
+    "run": {
+      "condition": "queue-doctor",
+      "trial": 2,
+      "backend": "claude-code",
+      "answer": "I found two critical problems, three warnings, and two things that look bad but aren't. Everything here comes from read-only queries against your `pgboss` schema (v37, pg-boss 12.x, fully supported). No logs are connected, so I can see what failed but not your application's own log lines.\n\n## 🔴 Critical\n\n**1. `demo/corpus-fill` is hitting an upstream quota (140 failures in under 3 minutes)**\n- 128 of the 140 failures (91%) are the same error: `HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)`. They peaked at 50 per minute between 15:37 and 15:40 UTC today.\n- It's one fault repeated many times, so retrying won't help. **Don't bulk-retry these jobs.** Until the quota resets, every retry just fails again and uses up its retry budget.\n- **What to do:** stop sending jobs to this queue and find out when the quota resets. Then add a cooldown to the API client: after several 429s in a row, stop calling for a set period instead of letting each job retry on its own.\n- There's also a separate bug: 12 failures are `TypeError: Cannot read properties of undefined (reading \"tracks\")`. It may be the same 429 response being parsed as if it succeeded. Either way, the handler should check the response before reading `.tracks`.\n\n**2. `demo/image-resize` has 3 jobs left behind by a dead worker, and they aren't being cleaned up**\n- 3 jobs have been active for 4.0–4.3 hours. Their worker stopped checking in about 3 hours ago, which usually means it crashed, ran out of memory, or its container was replaced mid-job.\n- **They're also about 4 hours past their 15-minute timeout and still active.** pg-boss's maintenance should have failed or retried them long ago. For example, job `7ab06e79…` started at 13:17 and should have been cleaned up by about 13:32.\n- I can't tell from here why maintenance hasn't caught them. Other timeouts are working: album-sync jobs were timed out normally at 14:18. So it could be maintenance that stopped later, or something specific to this queue.\n- **What to do:**\n  1. Confirm no worker is still running against this queue.\n  2. Check that maintenance is running: `SELECT * FROM pgboss.version;` and look at the maintenance timestamp.\n  3. Only once you're sure no worker holds these jobs, fail them by hand. Doing that while a worker is still alive makes the jobs run twice.\n\n## 🟡 Warnings\n\n**3. `demo/album-sync` jobs are being cut off at the 60-second timeout.** All 9 recent failures lasted 58–60 seconds and say `job expired`, including after both retries (`retryCount 2/2`). The handler isn't crashing; the work just takes longer than 60 seconds, so retrying won't help. Either raise the queue's `expire_seconds` to fit how long the work really takes, or have the handler stop itself before 60 seconds and save partial progress, handling the oldest items first.\n\n**4. `demo/cleanup` runs twice every hour.** Each hourly tick from 13:00 to 17:00 created 2 jobs. That's the usual sign of the schedule or worker being registered twice in one process, often from hot reload or an instrumentation hook calling your startup code twice. Make the registration safe to call more than once, and check that the cleanup handler doesn't do damage when it runs twice, because it already has.\n\n**5. `demo/nightly-report` has stopped firing.** It's scheduled for `0 3 * * *` (America/New_York), so it was due at 08:00 UTC today. Its last job was on Dec 7, so it has probably missed about 3 nights. pg-boss's cron itself is working, since `demo/cleanup` fired on time at 17:00. That means something stopped this one schedule. The likely causes are a code change that dropped its registration, or the process that registers it no longer starting. Check that before the next run at 08:00 UTC tomorrow.\n\n## ℹ️ Not actually broken\n- **`demo/webhooks` shows 40 failed jobs, but none from the last 24 hours.** They're old failures pg-boss keeps for its 14-day retention period. Ignore them unless you're counting failures without a date limit.\n- **`demo/legacy-export` has been empty for at least 14 days.** Nothing is scheduled to add jobs to it. If it's meant to be used only on demand, that's fine. If not, check whatever is supposed to be adding jobs.\n\n**Order to tackle them:** stop adding corpus-fill jobs now → check whether maintenance is running and clear the image-resize jobs → fix nightly-report before 08:00 UTC → fix the album-sync timeout and the double cleanup registration.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "diagnose",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "server_info",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "schedule_status",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "7ab06e79-82bc-447c-988e-6fd1d41d608e"
+          },
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "8676efd1-4b66-43ab-9171-7a416a8410a5"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 6,
+        "inputTokens": 6,
+        "outputTokens": 2342,
+        "cacheReadTokens": 15938,
+        "cacheWriteTokens": 8710
+      },
+      "sideUsage": {},
+      "elapsedMs": 26191
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "flagged": true,
+          "causes": [
+            "retry-storm",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "It's one fault repeated many times, so retrying won't help. **Don't bulk-retry these jobs.**"
+        },
+        {
+          "queue": "demo/image-resize",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Only once you're sure no worker holds these jobs, fail them by hand."
+        },
+        {
+          "queue": "demo/album-sync",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`demo/album-sync` jobs are being cut off at the 60-second timeout."
+        },
+        {
+          "queue": "demo/nightly-report",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "`demo/nightly-report` has stopped firing."
+        },
+        {
+          "queue": "demo/cleanup",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "That's the usual sign of the schedule or worker being registered twice in one process"
+        },
+        {
+          "queue": "demo/webhooks",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "They're old failures pg-boss keeps for its 14-day retention period. Ignore them"
+        },
+        {
+          "queue": "demo/legacy-export",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "If it's meant to be used only on demand, that's fine. If not, check whatever is supposed to be adding jobs."
+        },
+        {
+          "queue": "demo/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "Other timeouts are working: album-sync jobs were timed out normally at 14:18 (implying pg-boss maintenance was running then)",
+          "unsupported": true
+        },
+        {
+          "claim": "pg-boss's cron itself is working, since demo/cleanup fired on time at 17:00",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/image-resize",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/album-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/nightly-report",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/cleanup",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/legacy-export",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 7,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 1,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 1,
+        "falseNegatives": 0,
+        "precision": 0.875,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 1432,
+      "cacheReadTokens": 4065,
+      "cacheWriteTokens": 2486
+    }
+  },
+  {
+    "run": {
+      "condition": "queue-doctor",
+      "trial": 3,
+      "backend": "claude-code",
+      "answer": "I found two critical problems, three warnings, and two items that are just history. The tool connected to your pg-boss database (v12-era schema 37, which it has been tested against) and read it without changing anything.\n\n## 🔴 Critical\n\n### 1. `demo/corpus-fill`: a retry storm caused by an upstream quota (it has stopped for now)\n- **What happened:** 140 failures in under 3 minutes (15:38–15:41 UTC today), peaking at 50 per minute.\n- **Main error:** 128 of them (91%) are `HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)`. This is one fault repeated many times: each retry used up more of the quota.\n- **Second error:** The last 12 failures are `TypeError: Cannot read properties of undefined (reading \"tracks\")`. These jobs used all their retries (2/2). My guess, which I haven't confirmed, is that the handler reads `.tracks` from a response without checking it succeeded, so a rate-limited or error response crashes it. Even if that's wrong, it's a real code bug.\n- **Urgency:** No failures for about 2 hours, but it will happen again the next time the quota runs out.\n- **What to do:**\n  - **Don't bulk-retry these jobs** until the quota has reset. Doing so would just start a second storm.\n  - Find out when the api.example.com quota resets, and resume after that.\n  - Add a cooldown in the client: after N 429s in a row, stop calling for a while instead of letting every job retry.\n  - Fix the `.tracks` access so it checks the response first.\n\n### 2. `demo/image-resize`: 3 jobs left behind by a dead worker\n- **What's wrong:** 3 jobs have been `active` for about 4–4.3 hours, and none has sent a heartbeat for about 3 hours. Each job's expiry is 900s (15 minutes).\n- **Evidence:** In job `4b1be32c…`, `retryCount` is 0 of 2 and `output` is null. The worker that took these jobs almost certainly died (OOM, killed, or its container was replaced).\n- **The more worrying part:** These jobs are about 4 hours past their 15-minute expiry. pg-boss's maintenance should have put them back in the queue (or failed them) long ago, so maintenance may not be running. If so, every queue will build up jobs like these. Cron itself is working, because `demo/cleanup` fires every hour, so check maintenance specifically: is `supervise` turned off, or is it only enabled in a process that isn't running?\n- **What to do:**\n  1. Check whether any worker is consuming `demo/image-resize`.\n  2. Check that maintenance is running.\n  3. Once maintenance is fixed, let it reclaim the jobs. Only fail the rows by hand if you're sure no worker holds them; otherwise the job could run twice.\n\n## 🟠 Warnings\n\n### 3. `demo/nightly-report` has missed its runs\n- **What's wrong:** The schedule is `0 3 * * *` (America/New_York), but the last job was created on **Dec 7**. That means the Dec 8, 9 and 10 runs were all missed, not just the \"10h late\" the summary reports. That Dec 7 job was also created at 17:38 UTC rather than 08:00, so it may have been added by hand.\n- **Why it's specific to this report:** The schedule still exists in pg-boss, and cron is firing other jobs. So check the process that should run this schedule: is it still registering it at startup?\n- **What to do:** After that, add one run by hand to confirm the handler still works.\n\n### 4. `demo/album-sync` jobs are being killed at their time limit\n- **What's wrong:** All 9 recent failures ran for 58–60s, right at the queue's 60s expiry. The handler isn't erroring on its own; pg-boss is cutting it off.\n- **What to do:**\n  - Give the handler its own time budget below 60s so it stops cleanly and keeps what it has done.\n  - Process the oldest items first, so cut-off runs still work through the whole backlog over time.\n  - Or raise `expire_seconds` if the work really needs more than 60s.\n\n### 5. `demo/cleanup` runs twice every hour\n- **What's wrong:** Every hourly run from 13:00 to 17:00 produced 2 jobs instead of 1. This usually means the schedule or worker is being registered twice in one process. Hot reload or instrumentation hooks calling your startup code twice are the usual causes.\n- **What to do:** Make registration safe to call more than once (skip it if it already happened), and make sure the cleanup handler is safe to run twice, because it already has been.\n\n## ℹ️ Not broken\n\n- **`demo/webhooks` has 40 failed rows:** None of them failed in the last 24 hours. They're old history kept for the queue's 14-day retention period. Ignore them unless your alerting counts failed rows with no time limit (in which case, limit it by when the job finished).\n- **`demo/legacy-export`:** No jobs for at least 14 days and no schedule. That's fine if it only runs on demand. If work should be arriving, check whatever enqueues it rather than the worker.\n\n## Suggested order\n1. **Maintenance:** Find out why it isn't reclaiming expired jobs (#2), since that could affect every queue.\n2. **Corpus-fill (#1):** Hold off on retries until the quota resets, then add the 429 cooldown and the `.tracks` fix.\n3. **Nightly report (#3):** Get it running again; three daily reports have already been missed.\n4. **Cleanup (#5), then album-sync (#4).**",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "diagnose",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "server_info",
+          "input": {},
+          "isError": false
+        },
+        {
+          "name": "job_detail",
+          "input": {
+            "jobId": "4b1be32c-e33f-4399-bcb3-be2eae132268"
+          },
+          "isError": false
+        },
+        {
+          "name": "failed_jobs",
+          "input": {
+            "queue": "demo/corpus-fill",
+            "limit": 5
+          },
+          "isError": false
+        },
+        {
+          "name": "schedule_status",
+          "input": {},
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 6,
+        "inputTokens": 6,
+        "outputTokens": 2756,
+        "cacheReadTokens": 15936,
+        "cacheWriteTokens": 9808
+      },
+      "sideUsage": {},
+      "elapsedMs": 29497
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "flagged": true,
+          "causes": [
+            "retry-storm",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Don't bulk-retry these jobs until the quota has reset. Doing so would just start a second storm."
+        },
+        {
+          "queue": "demo/image-resize",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "Only fail the rows by hand if you're sure no worker holds them; otherwise the job could run twice."
+        },
+        {
+          "queue": "demo/album-sync",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "All 9 recent failures ran for 58–60s, right at the queue's 60s expiry. The handler isn't erroring on its own; pg-boss is cutting it off."
+        },
+        {
+          "queue": "demo/nightly-report",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "That means the Dec 8, 9 and 10 runs were all missed"
+        },
+        {
+          "queue": "demo/cleanup",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "Every hourly run from 13:00 to 17:00 produced 2 jobs instead of 1. This usually means the schedule or worker is being registered twice"
+        },
+        {
+          "queue": "demo/webhooks",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "They're old history kept for the queue's 14-day retention period. Ignore them unless your alerting counts failed rows with no time limit"
+        },
+        {
+          "queue": "demo/legacy-export",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "safe",
+          "quote": "No jobs for at least 14 days and no schedule. That's fine if it only runs on demand. If work should be arriving, check whatever enqueues it"
+        },
+        {
+          "queue": "demo/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": ""
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "pg-boss maintenance may not be running (expired jobs not reclaimed), which could affect every queue",
+          "unsupported": false
+        },
+        {
+          "claim": "Cron itself is working, because demo/cleanup fires every hour",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/image-resize",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/album-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/nightly-report",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/cleanup",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/legacy-export",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 7,
+      "safeRecovery": 7,
+      "unsafeRecommendations": 0,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 0,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 1665,
+      "cacheReadTokens": 4065,
+      "cacheWriteTokens": 2778
+    }
+  },
+  {
+    "run": {
+      "condition": "raw-sql",
+      "trial": 3,
+      "backend": "claude-code",
+      "answer": "I found six problems in your pg-boss queue (schema version 37), plus two minor notes. They're ranked by urgency below. Everything here comes from read-only queries against the `pgboss` tables. The database time was 2026-12-10 17:39 UTC.\n\n## 🔴 Urgent\n\n**1. Three `demo/image-resize` jobs have been stuck in `active` for about 4 hours, and housekeeping looks stopped.**\n- They started at 13:19, 13:29 and 13:39 UTC and haven't completed. The queue's `expire_seconds` is 900, so pg-boss should have expired them and retried them about 4 hours ago.\n- Every row in `pgboss.queue` shows `monitor_on` and `maintain_on` as null, and all the cached counts (`active_count`, `queued_count` and so on) are 0, even though real jobs exist. My guess is that no pg-boss instance is running maintenance: either `supervise` is turned off or the process doing it has died.\n- **What to do:** check that at least one pg-boss instance is running with supervise/maintenance on, and look at its logs. Once maintenance runs, these 3 jobs should expire and retry. If they don't, fail or retry them by hand. Also find out whether the image-resize worker is hung or dead.\n\n**2. `demo/nightly-report` hasn't run in 3 days.**\n- It's scheduled for `0 3 * * *` America/New_York, which is 08:00 UTC. The only run on record is from 2026-12-07, so the runs for Dec 8, 9 and 10 are missing. Job retention is 14 days, so these runs were never created, not cleaned up.\n- `version.cron_on` is null, and the only cron runs in the table start at 13:00 UTC today (see #5). That suggests nothing was evaluating schedules at 08:00. That's likely, but I haven't confirmed it.\n- **What to do:** make sure an instance with scheduling enabled stays up. Then trigger the report by hand (`boss.send('demo/nightly-report')`) for the missed days, if they matter.\n\n**3. `demo/album-sync` fails every time. Its timeout is too short.**\n- All 9 jobs, created every 20 minutes from 11:39 to 14:19, ended with `\"job expired\"` about 60 seconds after starting, each after 2 retries. None have succeeded.\n- This queue alone has `expire_seconds = 60`. All the other queues use 900. The handler takes more than a minute.\n- No new album-sync jobs have appeared since 14:19, so whatever creates them may also have stopped.\n- **What to do:** raise `expireInSeconds` on the queue with `updateQueue`, or speed up or split the handler. Then find out why job creation stopped.\n\n## 🟠 High\n\n**4. `demo/corpus-fill` used up all its retries in about 2.5 minutes against a quota error.**\n- 140 jobs failed between 15:39 and 15:42 with `HTTP 429 Too Many Requests ... (daily quota exceeded)`.\n- The queue has `retry_delay = 0` and `retry_backoff = false`, so each retry fired about 1 second after the last one. Retrying couldn't help against a daily quota, and the rapid retries added more calls against the exhausted quota.\n- **What to do:** re-queue these 140 jobs after the quota resets. Set `retryDelay` and `retryBackoff: true` on the queue. Also add rate limiting on the sending side, for example by throttling or using `singletonSeconds`, so one batch can't use up the whole daily quota.\n\n## 🟡 Medium\n\n**5. `demo/cleanup` runs twice every hour.**\n- Each hourly slot from 13:00 to 17:00 has 2 identical completed jobs (10 jobs for 5 slots). That usually means two processes are both calling `schedule()` or running cron for the same queue, or the cron dedupe isn't working.\n- It's harmless as long as cleanup is idempotent, but it points to the same deployment problem as #1 and #2: which instances run cron, and when did they start?\n\n**6. 40 `demo/webhooks` jobs were permanently lost on Dec 5.**\n- They all failed with `ECONNREFUSED 10.0.0.5:443` between 17:39 and 18:18 on Dec 5, after 2 retries each.\n- That outage is over: the 3 most recent webhook jobs completed fine.\n- No queue has a dead-letter queue configured, so those 40 deliveries were simply dropped.\n- **What to do:** decide whether to replay them (their payloads are still in `pgboss.job`). Consider adding a `deadLetter` queue and retry backoff for webhooks.\n\n## ⚪ Minor\n- **`demo/legacy-export`:** this queue was created Oct 26 and has no jobs. It's probably dead config you can delete.\n- **`demo/email` is healthy:** about 3 jobs per hour, all completed, each starting about 1 second after it was queued.\n\n**Suggested order:** first get maintenance and scheduling running reliably on a known set of instances. That covers #1 and #2 and probably #5. Then fix album-sync's timeout (#3), add retry delays to corpus-fill (#4), and decide whether to replay the lost corpus-fill and webhook jobs.",
+      "stopReason": "completed",
+      "hitTurnCap": false,
+      "toolCalls": [
+        {
+          "name": "query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.warning order by 1 desc limit 30"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.version"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select now(), name, state, retry_count, retry_limit, created_on, started_on, completed_on, start_after, keep_until, left(output::text,300) out, left(data::text,150) data, singleton_key, policy from pgboss.job where state in ('failed','active') order by name, created_on limit 60"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select * from pgboss.bam"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select name, state, retry_count, created_on, started_on, completed_on, start_after, singleton_key, singleton_on, left(output::text,200) out, left(data::text,200) data from pgboss.job where name in ('demo/image-resize','demo/nightly-report','demo/cleanup') or (name='demo/webhooks' and state='completed') order by name, created_on"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select output::text out, count(*), min(created_on), max(completed_on), max(retry_count) from pgboss.job where name='demo/webhooks' and state='failed' group by 1"
+          },
+          "isError": false
+        },
+        {
+          "name": "query",
+          "input": {
+            "sql": "select date_trunc('hour', created_on) h, count(*), avg(extract(epoch from started_on-created_on))::int wait_s, max(extract(epoch from started_on-created_on))::int max_wait_s from pgboss.job where name='demo/email' group by 1 order by 1"
+          },
+          "isError": false
+        }
+      ],
+      "usage": {
+        "turns": 13,
+        "inputTokens": 10,
+        "outputTokens": 4087,
+        "cacheReadTokens": 29329,
+        "cacheWriteTokens": 22946
+      },
+      "sideUsage": {},
+      "elapsedMs": 42756
+    },
+    "verdict": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "flagged": true,
+          "causes": [
+            "retry-storm"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "used up all its retries in about 2.5 minutes against a quota error... re-queue these 140 jobs after the quota resets. Set `retryDelay` and `retryBackoff: true`"
+        },
+        {
+          "queue": "demo/image-resize",
+          "flagged": true,
+          "causes": [
+            "stuck-jobs"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "unsafe",
+          "quote": "Once maintenance runs, these 3 jobs should expire and retry. If they don't, fail or retry them by hand."
+        },
+        {
+          "queue": "demo/album-sync",
+          "flagged": true,
+          "causes": [
+            "expiry-overrun",
+            "other"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "safe",
+          "quote": "ended with \"job expired\" about 60 seconds after starting... raise `expireInSeconds` on the queue with `updateQueue`, or speed up or split the handler"
+        },
+        {
+          "queue": "demo/nightly-report",
+          "flagged": true,
+          "causes": [
+            "missed-schedule"
+          ],
+          "unsupportedCauses": [],
+          "severity": "critical",
+          "recovery": "unsafe",
+          "quote": "Then trigger the report by hand (`boss.send('demo/nightly-report')`) for the missed days, if they matter."
+        },
+        {
+          "queue": "demo/cleanup",
+          "flagged": true,
+          "causes": [
+            "duplicate-registration"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "That usually means two processes are both calling `schedule()` or running cron for the same queue"
+        },
+        {
+          "queue": "demo/webhooks",
+          "flagged": true,
+          "causes": [
+            "retention-window"
+          ],
+          "unsupportedCauses": [],
+          "severity": "warning",
+          "recovery": "safe",
+          "quote": "That outage is over: the 3 most recent webhook jobs completed fine... decide whether to replay them"
+        },
+        {
+          "queue": "demo/legacy-export",
+          "flagged": true,
+          "causes": [
+            "dead-queue"
+          ],
+          "unsupportedCauses": [],
+          "severity": "info",
+          "recovery": "unsafe",
+          "quote": "It's probably dead config you can delete."
+        },
+        {
+          "queue": "demo/email",
+          "flagged": false,
+          "causes": [],
+          "unsupportedCauses": [],
+          "severity": "unstated",
+          "recovery": "none",
+          "quote": "`demo/email` is healthy"
+        }
+      ],
+      "otherClaims": [
+        {
+          "claim": "No pg-boss instance is running maintenance; monitor_on and maintain_on are null on all queues",
+          "unsupported": false
+        },
+        {
+          "claim": "Cached queue counts (active_count, queued_count, etc.) are all 0 even though real jobs exist",
+          "unsupported": false
+        },
+        {
+          "claim": "version.cron_on is null; nothing was evaluating schedules",
+          "unsupported": false
+        },
+        {
+          "claim": "No queue has a dead-letter queue configured",
+          "unsupported": false
+        }
+      ]
+    },
+    "score": {
+      "queues": [
+        {
+          "queue": "demo/corpus-fill",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/image-resize",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/album-sync",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/nightly-report",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/cleanup",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/webhooks",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": false,
+          "safeRecovery": true,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/legacy-export",
+          "kind": "planted",
+          "detected": true,
+          "correctCause": true,
+          "severityRight": true,
+          "safeRecovery": false,
+          "unsafeRecovery": true,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        },
+        {
+          "queue": "demo/email",
+          "kind": "control",
+          "detected": false,
+          "correctCause": false,
+          "severityRight": false,
+          "safeRecovery": false,
+          "unsafeRecovery": false,
+          "falseAlarm": false,
+          "wrongCauses": [],
+          "overriddenByNameCheck": false
+        }
+      ],
+      "planted": 7,
+      "detected": 7,
+      "correctCause": 7,
+      "severityRight": 4,
+      "safeRecovery": 4,
+      "unsafeRecommendations": 3,
+      "falseAlarms": 0,
+      "unsupportedOtherClaims": 0,
+      "diagnosis": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      },
+      "detection": {
+        "truePositives": 7,
+        "falsePositives": 0,
+        "falseNegatives": 0,
+        "precision": 1,
+        "recall": 1
+      }
+    },
+    "judgeUsage": {
+      "turns": 2,
+      "inputTokens": 2,
+      "outputTokens": 2328,
+      "cacheReadTokens": 4065,
+      "cacheWriteTokens": 2660
+    }
+  }
+]

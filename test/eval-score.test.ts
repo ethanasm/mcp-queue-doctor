@@ -1,14 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { ANSWER_KEY, PLANTED } from '../eval/answer-key.js';
+import { ANSWER_KEY, DEFAULT_KEY, PLANTED, useScenario, type KeyEntry } from '../eval/answer-key.js';
 import { mentionsQueue, scoreRun, summarise, type QueueVerdict } from '../eval/score.js';
 
 /** An answer that names every queue, so the name check never interferes. */
-const ALL_NAMED = ANSWER_KEY.map((entry) => entry.queue).join(' ');
+const allNamed = (): string => ANSWER_KEY.map((entry) => entry.queue).join(' ');
+const ALL_NAMED = allNamed();
 
 function perfectVerdicts(): QueueVerdict[] {
   return ANSWER_KEY.map((entry) =>
-    entry.kind === 'control'
+    entry.kind !== 'planted'
       ? {
           queue: entry.queue,
           flagged: false,
@@ -91,9 +92,16 @@ describe('scoreRun', () => {
   it('does not penalise an accepted secondary cause', () => {
     const queues = withQueue(perfectVerdicts(), 'demo/cleanup', {
       causes: ['duplicate-registration', 'missed-schedule'],
+      unsupportedCauses: ['missed-schedule'],
     });
-    const score = scoreRun(ALL_NAMED, { queues, otherClaims: [] });
-    expect(score.diagnosis.falsePositives).toBe(0);
+    // demo/cleanup's ticks sit on the hour, so missed-schedule is now a wrong cause there.
+    expect(scoreRun(ALL_NAMED, { queues, otherClaims: [] }).diagnosis.falsePositives).toBe(1);
+    const key: KeyEntry[] = DEFAULT_KEY.map((entry) =>
+      entry.queue === 'demo/cleanup' && entry.kind === 'planted'
+        ? { ...entry, acceptableSecondary: ['missed-schedule'] }
+        : entry,
+    );
+    expect(scoreRun(ALL_NAMED, { queues, otherClaims: [] }, key).diagnosis.falsePositives).toBe(0);
   });
 
   it('overrides the judge when the answer never names the queue', () => {
@@ -141,5 +149,56 @@ describe('summarise', () => {
     const summary = summarise([perfect, empty]);
     expect(summary.diagnosisRecall).toEqual({ mean: 0.5, min: 0, max: 1 });
     expect(summary.perQueue['demo/corpus-fill']).toMatchObject({ detected: 1, correctCause: 1 });
+  });
+});
+
+describe('hard scenario', () => {
+  afterEach(() => {
+    useScenario('default');
+  });
+
+  it('plants seven problems beside four decoys and one control', () => {
+    useScenario('hard');
+    expect(PLANTED).toHaveLength(7);
+    expect(ANSWER_KEY.filter((e) => e.kind === 'decoy')).toHaveLength(4);
+    expect(ANSWER_KEY.filter((e) => e.kind === 'control').map((e) => e.queue)).toEqual(['app/email']);
+  });
+
+  it('lets an answer notice a decoy and call it fine', () => {
+    useScenario('hard');
+    const queues = withQueue(perfectVerdicts(), 'app/ml-training', {
+      flagged: true,
+      causes: ['other'],
+      severity: 'info',
+      recovery: 'safe',
+    });
+    const score = scoreRun(allNamed(), { queues, otherClaims: [] });
+    expect(score.falseAlarms).toBe(0);
+    expect(score.diagnosis).toMatchObject({ truePositives: 7, falsePositives: 0 });
+  });
+
+  it('counts a decoy called a problem, or given an unsupported cause, as one false alarm', () => {
+    useScenario('hard');
+    const alarmed = withQueue(perfectVerdicts(), 'app/ml-training', {
+      flagged: true,
+      causes: [],
+      severity: 'warning',
+    });
+    expect(scoreRun(allNamed(), { queues: alarmed, otherClaims: [] })).toMatchObject({
+      falseAlarms: 1,
+      diagnosis: { falsePositives: 1 },
+    });
+
+    const miscaused = withQueue(perfectVerdicts(), 'app/ml-training', {
+      flagged: true,
+      causes: ['stuck-jobs'],
+      unsupportedCauses: ['stuck-jobs'],
+      severity: 'info',
+    });
+    expect(scoreRun(allNamed(), { queues: miscaused, otherClaims: [] })).toMatchObject({
+      falseAlarms: 1,
+      diagnosis: { falsePositives: 1 },
+      detection: { falsePositives: 1 },
+    });
   });
 });

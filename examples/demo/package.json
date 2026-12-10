@@ -7,6 +7,7 @@
   "scripts": {
     "chaos": "node chaos.mjs",
     "chaos:recovered": "node chaos.mjs --recovered",
+    "chaos:hard": "node chaos-hard.mjs",
     "reset": "node chaos.mjs --reset",
     "chaos:graphile": "node chaos-graphile.mjs",
     "reset:graphile": "node chaos-graphile.mjs --reset"

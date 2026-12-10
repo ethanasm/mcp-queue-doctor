@@ -22,7 +22,7 @@ export function queueConfig(overrides: Partial<QueueConfig> = {}): QueueConfig {
     policy: 'standard',
     retryLimit: 2,
     expireSeconds: 900,
-    retentionSeconds: 14 * 24 * 3600,
+    deleteAfterSeconds: 14 * 24 * 3600,
     deadLetter: null,
     createdAt: isoAgo(90 * 24 * 3600),
     ...overrides,

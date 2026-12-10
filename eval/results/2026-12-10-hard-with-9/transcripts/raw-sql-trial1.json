@@ -1,0 +1,1218 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "model": "claude-opus-5-5",
+    "tools": [
+      "mcp__postgres__query"
+    ],
+    "mcp_servers": [
+      {
+        "name": "postgres",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "claude_code_version": "2.1.303"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSPs1gfmi2yaKSyS2s",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_012Aqpz3VHFELRnS9hh8XGte",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select table_schema, table_name from information_schema.tables where table_schema not in ('pg_catalog','information_schema') order by 1,2"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 625,
+        "cache_read_input_tokens": 897,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 625
+        },
+        "output_tokens": 24,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_012Aqpz3VHFELRnS9hh8XGte",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":12,\"truncated\":false,\"rows\":[{\"table_schema\":\"pgboss\",\"table_name\":\"bam\"},{\"table_schema\":\"pgboss\",\"table_name\":\"job\"},{\"table_schema\":\"pgboss\",\"table_name\":\"job_common\"},{\"table_schema\":\"pgboss\",\"table_name\":\"job_dependency\"},{\"table_schema\":\"pgboss\",\"table_name\":\"queue\"},{\"table_schema\":\"pgboss\",\"table_name\":\"queue_stats\"},{\"table_schema\":\"pgboss\",\"table_name\":\"queue_stats_20261210\"},{\"table_schema\":\"pgboss\",\"table_name\":\"queue_stats_20261211\"},{\"table_schema\":\"pgboss\",\"table_name\":\"schedule\"},{\"table_schema\":\"pgboss\",\"table_name\":\"subscription\"},{\"table_schema\":\"pgboss\",\"table_name\":\"version\"},{\"table_schema\":\"pgboss\",\"table_name\":\"warning\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSV3KGe84JJpJfk7G4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01SH8AyJZvq259dX7Z7o2bdG",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select name, state, count(*), min(created_on), max(created_on), min(started_on) from pgboss.job group by 1,2 order by 1,2"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 410,
+        "cache_read_input_tokens": 1522,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 410
+        },
+        "output_tokens": 24,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01SH8AyJZvq259dX7Z7o2bdG",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":24,\"truncated\":false,\"rows\":[{\"name\":\"app/audit-log\",\"state\":\"completed\",\"count\":\"360\",\"min\":\"2026-12-09T17:58:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/avatar-resize\",\"state\":\"completed\",\"count\":\"1440\",\"min\":\"2026-12-09T17:55:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/avatar-resize\",\"state\":\"failed\",\"count\":\"22\",\"min\":\"2026-12-09T18:39:26.644Z\",\"max\":\"2026-12-10T17:24:25.644Z\"},{\"name\":\"app/cache-warm\",\"state\":\"completed\",\"count\":\"288\",\"min\":\"2026-12-09T17:59:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/catalog-backfill\",\"state\":\"completed\",\"count\":\"200\",\"min\":\"2026-12-08T05:54:26.644Z\",\"max\":\"2026-12-08T09:13:25.644Z\"},{\"name\":\"app/catalog-backfill\",\"state\":\"cancelled\",\"count\":\"600\",\"min\":null,\"max\":\"2026-12-08T05:54:26.644Z\"},{\"name\":\"app/email\",\"state\":\"completed\",\"count\":\"720\",\"min\":\"2026-12-09T17:56:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/feed-rank\",\"state\":\"completed\",\"count\":\"206\",\"min\":\"2026-12-09T17:59:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/geo-lookup\",\"state\":\"completed\",\"count\":\"240\",\"min\":\"2026-12-09T18:00:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"count\":\"96\",\"min\":\"2026-12-09T16:00:01.000Z\",\"max\":\"2026-12-10T15:45:00.000Z\"},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"count\":\"51\",\"min\":\"2026-12-09T18:00:01.000Z\",\"max\":\"2026-12-10T17:30:00.200Z\"},{\"name\":\"app/ml-training\",\"state\":\"active\",\"count\":\"4\",\"min\":\"2026-12-10T11:54:26.644Z\",\"max\":\"2026-12-10T14:53:26.644Z\"},{\"name\":\"app/ml-training\",\"state\":\"completed\",\"count\":\"10\",\"min\":\"2026-12-08T12:54:26.644Z\",\"max\":\"2026-12-10T09:54:25.644Z\"},{\"name\":\"app/payment-webhooks\",\"state\":\"completed\",\"count\":\"2880\",\"min\":\"2026-12-09T17:54:56.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/payment-webhooks\",\"state\":\"failed\",\"count\":\"45\",\"min\":\"2026-12-10T15:44:26.644Z\",\"max\":\"2026-12-10T15:50:17.644Z\"},{\"name\":\"app/push-notify\",\"state\":\"completed\",\"count\":\"180\",\"min\":\"2026-12-09T18:02:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/reports-quarterly\",\"state\":\"completed\",\"count\":\"2\",\"min\":\"2026-07-01T06:00:01.000Z\",\"max\":\"2026-10-01T06:00:00.000Z\"},{\"name\":\"app/search-index\",\"state\":\"completed\",\"count\":\"400\",\"min\":\"2026-12-09T18:37:56.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/search-index\",\"state\":\"failed\",\"count\":\"30\",\"min\":\"2026-12-09T21:09:26.644Z\",\"max\":\"2026-12-10T17:34:25.644Z\"},{\"name\":\"app/session-gc\",\"state\":\"completed\",\"count\":\"160\",\"min\":\"2026-12-09T18:03:26.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"name\":\"app/sms-notify\",\"state\":\"completed\",\"count\":\"846\",\"min\":\"2026-12-04T20:54:26.644Z\",\"max\":\"2026-12-10T17:44:25.644Z\"},{\"name\":\"app/sms-notify\",\"state\":\"failed\",\"count\":\"240\",\"min\":\"2026-12-04T17:54:26.644Z\",\"max\":\"2026-12-04T18:34:15.644Z\"},{\"name\":\"app/video-transcode\",\"state\":\"active\",\"count\":\"7\",\"min\":\"2026-12-10T12:54:26.644Z\",\"max\":\"2026-12-10T16:23:26.644Z\"},{\"name\":\"app/video-transcode\",\"state\":\"completed\",\"count\":\"120\",\"min\":\"2026-12-09T12:06:26.644Z\",\"max\":\"2026-12-10T11:54:25.644Z\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSV3KGe84JJpJfk7G4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01UKEFyL75EaeWc2MjQDWccw",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select * from pgboss.queue"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 410,
+        "cache_read_input_tokens": 1522,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 410
+        },
+        "output_tokens": 24,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01UKEFyL75EaeWc2MjQDWccw",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":18,\"truncated\":false,\"rows\":[{\"name\":\"app/payment-webhooks\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/inventory-sync\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/invoice-pdf\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/sms-notify\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/avatar-resize\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/catalog-backfill\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/email\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/audit-log\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/cache-warm\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/geo-lookup\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/feed-rank\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/push-notify\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/session-gc\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/export-v1\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-10-11T17:54:26.709Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/search-index\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":300,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/video-transcode\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":28800,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":60,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/ml-training\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":43200,\"retention_seconds\":1209600,\"deletion_seconds\":604800,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":60,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"},{\"name\":\"app/reports-quarterly\",\"policy\":\"standard\",\"retry_limit\":2,\"retry_delay\":0,\"retry_backoff\":false,\"retry_delay_max\":null,\"expire_seconds\":900,\"retention_seconds\":1209600,\"deletion_seconds\":15552000,\"dead_letter\":null,\"partition\":false,\"table_name\":\"job_common\",\"deferred_count\":0,\"queued_count\":0,\"ready_count\":0,\"warning_queued\":0,\"active_count\":0,\"failed_count\":0,\"total_count\":0,\"ready_history\":[],\"heartbeat_seconds\":null,\"notify\":false,\"singletons_active\":null,\"monitor_on\":null,\"maintain_on\":null,\"created_on\":\"2026-09-11T17:54:26.707Z\",\"updated_on\":\"2026-09-11T17:54:26.707Z\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSV3KGe84JJpJfk7G4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01UB4yjAmvn4tC2kcFCKxET6",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select * from pgboss.warning order by 1 desc limit 50"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 410,
+        "cache_read_input_tokens": 1522,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 410
+        },
+        "output_tokens": 24,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01UB4yjAmvn4tC2kcFCKxET6",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":0,\"truncated\":false,\"rows\":[]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSV3KGe84JJpJfk7G4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_015nwd3V5y8vKm3R5oNs8b4P",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select *, now() from pgboss.version"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 410,
+        "cache_read_input_tokens": 1522,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 410
+        },
+        "output_tokens": 24,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_015nwd3V5y8vKm3R5oNs8b4P",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":1,\"truncated\":false,\"rows\":[{\"version\":37,\"cron_on\":null,\"bam_on\":\"2026-12-10T17:54:26.682Z\",\"flow_on\":null,\"now\":\"2026-12-10T17:54:31.298Z\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSgin81PVhF35UpWzR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSzQcKEAgUGAI4AUIIdGhpbmtpbmcSDJrfCV3antCrlYbtghoM3332J6aBe44mepN0IjB8rAyvJuo3MLgu0bbXuFICJjKtvUpA+So5jayDCvGX+R/UeVO3JQ6Vz2qqAL0EO5wq6gZLXKS5B8PvGVBrd/r3mmvoWzFn3wwj82Kwh0tnLWoBdcLiGeKm/JuYoBXaN2WMq3UYA7jIHG9ce7UpTYZdtyf2VYyx/Tu2wXsMCuSb8r83wOf+9FgKy7fJygDjbODHdgTLfZ/e4aVc/8auwl4USX0YtSGfnZbeMH0jpSxRN7kxYuGEcqJvSAvKkmWfZtDu81vzDtDEoLrV4iIgpYZjPUSlUsBUCz6zggSV6OQjvgWDDq4T5mqVUQbFXpAKczEPYYx4nN9j1gTvYT7ZcKXg0u5Fherj02af/AfvICRz2gdRTeWvd8aQsG0szT8yGjQt7G8yoejhXomhFkkAlU/NPJx3UX0ipeWTIu+VMkpmbnPwqW7oq0CrCMTC53V8bnuzLLpGoO5yPIzL143XoprlSj+MqgYLHRb6PZlnAkhRiRip9yI9mg97I4bT2y9ddf0N8+yIIJxHwjwQ7tDcC72VMybhawkcJ47i4IgHyJ95f0px7/rDSEevTyq0uMrklnWoPZLjg25xePOST3b7Abg9YlVGKrBqQpCFof6DDyvnRxgh3/yN9Fmb38SaCCY1rI9BL46IcMHGrXk6KleT2XLtxFZRZTU58mnMjCdWPyQslcb3U9n5uSnE/vpnrt7xyeaerCmg3QotypaTZb2x5Fi4QEqcM6xUVDoSupaEZW6rfZLbvHxXtnb7Y1QG4rFVY69w1CD7Ofh9nduzZTt5Hl66qy9cZ7fgTW66Z5AYYbbyW7ZHW3k44hVox3dPkdMxmAR8kiLBo8xoBK4lINwJXr7hOA7JjjqQRRjkq+Gz/PrxtExLsZE6PgZdZxCGO9KBMch0hOS4BRRgyuCYkLzpgh04Y2Bprq5ALACpV3fW2UvaO2L97Ko28P7Fv9q0sY7sYhOi1w98eic8hLQqUouyLJKuq1tWWIV5yJ82AKxNAbWVjk6Mavasn4c8qWiZNvI8ZMkj3uOCw3Fc7e+IPUGnNU+zf9ETD5at1GvpA637YbL5zzMJsx0MUY+vGuRFYAwws9/seFE5dYYCeB/0silSyL4pa7FICuac+sZws+D0xbfLMYgnyF9J1rdN6fckRIHyB9NfbRiN62i/Gi1OWaz7J4bNuEEQyD6uCtRs4tnGeb3qYBDNxh0/kykqQIr+pT9IQKDmW7z2+ukkHdWWx0vYGAE="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 7049,
+        "cache_read_input_tokens": 1932,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 7049
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSgin81PVhF35UpWzR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01P61TP7aca2iRw6YSYUGecv",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select * from pgboss.schedule"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 7049,
+        "cache_read_input_tokens": 1932,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 7049
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01P61TP7aca2iRw6YSYUGecv",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":3,\"truncated\":false,\"rows\":[{\"name\":\"app/inventory-sync\",\"key\":\"\",\"cron\":\"*/15 * * * *\",\"timezone\":\"UTC\",\"data\":{},\"options\":{\"tz\":\"UTC\"},\"created_on\":\"2025-11-05T17:54:26.707Z\",\"updated_on\":\"2025-11-05T17:54:26.707Z\"},{\"name\":\"app/invoice-pdf\",\"key\":\"\",\"cron\":\"*/30 * * * *\",\"timezone\":\"UTC\",\"data\":{},\"options\":{\"tz\":\"UTC\"},\"created_on\":\"2025-11-05T17:54:26.707Z\",\"updated_on\":\"2025-11-05T17:54:26.707Z\"},{\"name\":\"app/reports-quarterly\",\"key\":\"\",\"cron\":\"0 6 1 1,4,7,10 *\",\"timezone\":\"UTC\",\"data\":{},\"options\":{\"tz\":\"UTC\"},\"created_on\":\"2025-11-05T17:54:26.707Z\",\"updated_on\":\"2025-11-05T17:54:26.707Z\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSgin81PVhF35UpWzR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01RuixDMkZrxsGwYj8eFnKTU",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select id,name,state,retry_count,started_on,heartbeat_on,heartbeat_seconds,expire_seconds,created_on, data from pgboss.job where state='active' order by name, started_on"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 7049,
+        "cache_read_input_tokens": 1932,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 7049
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01RuixDMkZrxsGwYj8eFnKTU",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":11,\"truncated\":false,\"rows\":[{\"id\":\"686b3b56-b4c9-4af2-be74-fc05332ec07c\",\"name\":\"app/ml-training\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T11:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:53:46.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":43200,\"created_on\":\"2026-12-10T11:53:26.644Z\",\"data\":null},{\"id\":\"156bf41e-b659-42da-8f5c-20cfcfdfbf6e\",\"name\":\"app/ml-training\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T12:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:53:56.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":43200,\"created_on\":\"2026-12-10T12:53:26.644Z\",\"data\":null},{\"id\":\"81f5ab68-0bca-493b-a3cd-613e3ee77509\",\"name\":\"app/ml-training\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T13:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:54:06.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":43200,\"created_on\":\"2026-12-10T13:53:26.644Z\",\"data\":null},{\"id\":\"9c4b13c1-afc7-46d3-ae59-b29a41cb923d\",\"name\":\"app/ml-training\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T14:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:54:16.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":43200,\"created_on\":\"2026-12-10T14:53:26.644Z\",\"data\":null},{\"id\":\"b246b4de-afae-41a3-b4d4-69b40ab5b41e\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T12:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:53:36.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T12:53:26.644Z\",\"data\":null},{\"id\":\"2d4225a4-1140-4ef5-81d2-f534f0f1edec\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T13:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T15:54:26.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T13:53:26.644Z\",\"data\":null},{\"id\":\"d3ba9ee5-302c-49c7-9841-e95fd4085517\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T13:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:53:43.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T13:53:26.644Z\",\"data\":null},{\"id\":\"2dae4d42-937d-48fe-9846-fc94ece4835e\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T14:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:53:50.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T14:53:26.644Z\",\"data\":null},{\"id\":\"4b8a6971-2682-4b16-ac65-7098124a555b\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T15:24:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:53:57.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T15:23:26.644Z\",\"data\":null},{\"id\":\"2eefaa5b-1fdc-4cac-9db4-9ffc1f1447f7\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T15:54:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:54:04.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T15:53:26.644Z\",\"data\":null},{\"id\":\"cb53459b-186b-449c-8133-1edb7fd43a74\",\"name\":\"app/video-transcode\",\"state\":\"active\",\"retry_count\":0,\"started_on\":\"2026-12-10T16:24:26.644Z\",\"heartbeat_on\":\"2026-12-10T17:54:11.644Z\",\"heartbeat_seconds\":60,\"expire_seconds\":28800,\"created_on\":\"2026-12-10T16:23:26.644Z\",\"data\":null}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSgin81PVhF35UpWzR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01EKgcScox66oP5HeZxnSeBg",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select name, left(output::text,200) o, count(*), min(completed_on), max(completed_on), max(retry_count) from pgboss.job where state='failed' group by 1,2 order by 1"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 7049,
+        "cache_read_input_tokens": 1932,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 7049
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01EKgcScox66oP5HeZxnSeBg",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":9,\"truncated\":false,\"rows\":[{\"name\":\"app/avatar-resize\",\"o\":\"{\\\"message\\\": \\\"corrupt JPEG data: premature end of segment\\\"}\",\"count\":\"6\",\"min\":\"2026-12-10T00:04:26.944Z\",\"max\":0},{\"name\":\"app/avatar-resize\",\"o\":\"{\\\"message\\\": \\\"unsupported image format: image/heic\\\"}\",\"count\":\"9\",\"min\":\"2026-12-09T18:39:26.944Z\",\"max\":0},{\"name\":\"app/avatar-resize\",\"o\":\"{\\\"message\\\": \\\"image exceeds 50MB upload limit\\\"}\",\"count\":\"7\",\"min\":\"2026-12-09T20:49:26.944Z\",\"max\":0},{\"name\":\"app/payment-webhooks\",\"o\":\"{\\\"message\\\": \\\"HTTP 400 invalid signature\\\"}\",\"count\":\"5\",\"min\":\"2026-12-10T15:49:44.644Z\",\"max\":2},{\"name\":\"app/payment-webhooks\",\"o\":\"{\\\"message\\\": \\\"ETIMEDOUT connecting to ledger-proxy.internal:8443\\\"}\",\"count\":\"36\",\"min\":\"2026-12-10T15:44:56.644Z\",\"max\":2},{\"name\":\"app/payment-webhooks\",\"o\":\"{\\\"message\\\": \\\"TypeError: Cannot read properties of null (reading 'amount')\\\"}\",\"count\":\"4\",\"min\":\"2026-12-10T15:50:24.644Z\",\"max\":2},{\"name\":\"app/search-index\",\"o\":\"{\\\"message\\\": \\\"ECONNRESET opensearch.internal:9200\\\"}\",\"count\":\"12\",\"min\":\"2026-12-09T21:09:29.644Z\",\"max\":2},{\"name\":\"app/search-index\",\"o\":\"{\\\"message\\\": \\\"job expired\\\"}\",\"count\":\"18\",\"min\":\"2026-12-10T03:29:14.644Z\",\"max\":2},{\"name\":\"app/sms-notify\",\"o\":\"{\\\"message\\\": \\\"HTTP 503 from api.sms-gateway.example\\\"}\",\"count\":\"240\",\"min\":\"2026-12-04T17:54:28.644Z\",\"max\":2}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSgin81PVhF35UpWzR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_019FS2S8p89FFoter8eHMGyQ",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select * from pgboss.subscription"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 7049,
+        "cache_read_input_tokens": 1932,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 7049
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_019FS2S8p89FFoter8eHMGyQ",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":0,\"truncated\":false,\"rows\":[]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUSgin81PVhF35UpWzR",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_0181NEgUkrMK34eL3mDqNxff",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select * from pgboss.bam order by 1 desc limit 20"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 7049,
+        "cache_read_input_tokens": 1932,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 7049
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_0181NEgUkrMK34eL3mDqNxff",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":0,\"truncated\":false,\"rows\":[]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUT5YE2uRfwgwYGxsY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3550,
+        "cache_read_input_tokens": 8981,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3550
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUT5YE2uRfwgwYGxsY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01McUeutJpfAJRzBHtSVi93U",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select name, state, singleton_key, singleton_on, created_on, started_on, completed_on, retry_count from pgboss.job where name in ('app/inventory-sync','app/invoice-pdf') and created_on > now() - interval '4 hours' order by name, created_on"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3550,
+        "cache_read_input_tokens": 8981,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3550
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01McUeutJpfAJRzBHtSVi93U",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":19,\"truncated\":false,\"rows\":[{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T14:00:00.000Z\",\"started_on\":\"2026-12-10T14:00:01.000Z\",\"completed_on\":\"2026-12-10T14:00:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T14:15:00.000Z\",\"started_on\":\"2026-12-10T14:15:01.000Z\",\"completed_on\":\"2026-12-10T14:15:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T14:30:00.000Z\",\"started_on\":\"2026-12-10T14:30:01.000Z\",\"completed_on\":\"2026-12-10T14:30:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T14:45:00.000Z\",\"started_on\":\"2026-12-10T14:45:01.000Z\",\"completed_on\":\"2026-12-10T14:45:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T15:00:00.000Z\",\"started_on\":\"2026-12-10T15:00:01.000Z\",\"completed_on\":\"2026-12-10T15:00:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T15:15:00.000Z\",\"started_on\":\"2026-12-10T15:15:01.000Z\",\"completed_on\":\"2026-12-10T15:15:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T15:30:00.000Z\",\"started_on\":\"2026-12-10T15:30:01.000Z\",\"completed_on\":\"2026-12-10T15:30:41.000Z\",\"retry_count\":0},{\"name\":\"app/inventory-sync\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T15:45:00.000Z\",\"started_on\":\"2026-12-10T15:45:01.000Z\",\"completed_on\":\"2026-12-10T15:45:41.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T14:00:00.000Z\",\"started_on\":\"2026-12-10T14:00:01.000Z\",\"completed_on\":\"2026-12-10T14:00:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T14:30:00.000Z\",\"started_on\":\"2026-12-10T14:30:01.000Z\",\"completed_on\":\"2026-12-10T14:30:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T15:00:00.000Z\",\"started_on\":\"2026-12-10T15:00:01.000Z\",\"completed_on\":\"2026-12-10T15:00:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T15:30:00.000Z\",\"started_on\":\"2026-12-10T15:30:01.000Z\",\"completed_on\":\"2026-12-10T15:30:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T16:00:00.000Z\",\"started_on\":\"2026-12-10T16:00:01.000Z\",\"completed_on\":\"2026-12-10T16:00:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T16:30:00.000Z\",\"started_on\":\"2026-12-10T16:30:01.000Z\",\"completed_on\":\"2026-12-10T16:30:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T16:30:00.200Z\",\"started_on\":\"2026-12-10T16:30:01.200Z\",\"completed_on\":\"2026-12-10T16:30:09.200Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T17:00:00.000Z\",\"started_on\":\"2026-12-10T17:00:01.000Z\",\"completed_on\":\"2026-12-10T17:00:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T17:00:00.200Z\",\"started_on\":\"2026-12-10T17:00:01.200Z\",\"completed_on\":\"2026-12-10T17:00:09.200Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T17:30:00.000Z\",\"started_on\":\"2026-12-10T17:30:01.000Z\",\"completed_on\":\"2026-12-10T17:30:09.000Z\",\"retry_count\":0},{\"name\":\"app/invoice-pdf\",\"state\":\"completed\",\"singleton_key\":null,\"singleton_on\":null,\"created_on\":\"2026-12-10T17:30:00.200Z\",\"started_on\":\"2026-12-10T17:30:01.200Z\",\"completed_on\":\"2026-12-10T17:30:09.200Z\",\"retry_count\":0}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUT5YE2uRfwgwYGxsY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_015ez2daNyru2QYoe8rz6iJB",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select date_trunc('hour', created_on) h, state, count(*) from pgboss.job where name='app/payment-webhooks' and created_on > now()-interval '4 hours' group by 1,2 order by 1,2"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3550,
+        "cache_read_input_tokens": 8981,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3550
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_015ez2daNyru2QYoe8rz6iJB",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":6,\"truncated\":false,\"rows\":[{\"h\":\"2026-12-10T13:00:00.000Z\",\"state\":\"completed\",\"count\":\"11\"},{\"h\":\"2026-12-10T14:00:00.000Z\",\"state\":\"completed\",\"count\":\"120\"},{\"h\":\"2026-12-10T15:00:00.000Z\",\"state\":\"completed\",\"count\":\"120\"},{\"h\":\"2026-12-10T15:00:00.000Z\",\"state\":\"failed\",\"count\":\"45\"},{\"h\":\"2026-12-10T16:00:00.000Z\",\"state\":\"completed\",\"count\":\"120\"},{\"h\":\"2026-12-10T17:00:00.000Z\",\"state\":\"completed\",\"count\":\"109\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUT5YE2uRfwgwYGxsY4",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_013zgUxb6KrYCPNybGyczuW1",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select (select count(*) from pgboss.queue_stats) qs, (select max(created_on) from pgboss.job where name='app/sms-notify' and state='failed') f, (select count(*) from pgboss.job where name='app/sms-notify' and created_on between '2026-12-04T17:00Z' and '2026-12-04T21:00Z' and state='completed') c, (select count(*) from pgboss.job_dependency) dep"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3550,
+        "cache_read_input_tokens": 8981,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3550
+        },
+        "output_tokens": 6,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_013zgUxb6KrYCPNybGyczuW1",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":1,\"truncated\":false,\"rows\":[{\"qs\":\"0\",\"f\":\"2026-12-04T18:34:15.644Z\",\"c\":\"1\",\"dep\":\"0\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUTu4DN6JrFtA28geN1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3745,
+        "cache_read_input_tokens": 12531,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3745
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUTu4DN6JrFtA28geN1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01P9VBZX7Pw7AcTHcsNvHTF1",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select state, count(*), percentile_cont(0.5) within group (order by extract(epoch from completed_on-started_on)) p50, percentile_cont(0.95) within group (order by extract(epoch from completed_on-started_on)) p95, max(extract(epoch from completed_on-started_on)) mx, min(created_on), max(created_on) from pgboss.job where name='app/search-index' group by 1"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3745,
+        "cache_read_input_tokens": 12531,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3745
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01P9VBZX7Pw7AcTHcsNvHTF1",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":2,\"truncated\":false,\"rows\":[{\"state\":\"completed\",\"count\":\"400\",\"p50\":160.69,\"p95\":241.5703,\"mx\":\"258.429000\",\"min\":\"2026-12-09T18:37:55.644Z\",\"max\":\"2026-12-10T17:54:25.644Z\"},{\"state\":\"failed\",\"count\":\"30\",\"p50\":287,\"p95\":298.55,\"mx\":\"300.000000\",\"min\":\"2026-12-09T21:09:25.644Z\",\"max\":\"2026-12-10T17:34:25.644Z\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUTu4DN6JrFtA28geN1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01YHpsi8o3d55nsQk4ZVrBEu",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select output, data, created_on, started_on, completed_on from pgboss.job where name='app/catalog-backfill' and state='cancelled' limit 3"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3745,
+        "cache_read_input_tokens": 12531,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3745
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01YHpsi8o3d55nsQk4ZVrBEu",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":3,\"truncated\":false,\"rows\":[{\"output\":null,\"data\":null,\"created_on\":\"2026-12-08T05:54:26.644Z\",\"started_on\":null,\"completed_on\":\"2026-12-08T17:54:26.644Z\"},{\"output\":null,\"data\":null,\"created_on\":\"2026-12-08T05:54:26.644Z\",\"started_on\":null,\"completed_on\":\"2026-12-08T17:54:27.644Z\"},{\"output\":null,\"data\":null,\"created_on\":\"2026-12-08T05:54:26.644Z\",\"started_on\":null,\"completed_on\":\"2026-12-08T17:54:28.644Z\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUTu4DN6JrFtA28geN1",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01MSptLgVAQJQS1Kjog57PE7",
+          "name": "mcp__postgres__query",
+          "input": {
+            "sql": "select name, count(*) filter (where retry_count>0) retried, count(*) from pgboss.job where state='completed' group by 1 order by 2 desc"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3745,
+        "cache_read_input_tokens": 12531,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3745
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01MSptLgVAQJQS1Kjog57PE7",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\"rowCount\":17,\"truncated\":false,\"rows\":[{\"name\":\"app/video-transcode\",\"retried\":\"0\",\"count\":\"120\"},{\"name\":\"app/avatar-resize\",\"retried\":\"0\",\"count\":\"1440\"},{\"name\":\"app/sms-notify\",\"retried\":\"0\",\"count\":\"846\"},{\"name\":\"app/session-gc\",\"retried\":\"0\",\"count\":\"160\"},{\"name\":\"app/ml-training\",\"retried\":\"0\",\"count\":\"10\"},{\"name\":\"app/search-index\",\"retried\":\"0\",\"count\":\"400\"},{\"name\":\"app/reports-quarterly\",\"retried\":\"0\",\"count\":\"2\"},{\"name\":\"app/invoice-pdf\",\"retried\":\"0\",\"count\":\"51\"},{\"name\":\"app/geo-lookup\",\"retried\":\"0\",\"count\":\"240\"},{\"name\":\"app/email\",\"retried\":\"0\",\"count\":\"720\"},{\"name\":\"app/catalog-backfill\",\"retried\":\"0\",\"count\":\"200\"},{\"name\":\"app/cache-warm\",\"retried\":\"0\",\"count\":\"288\"},{\"name\":\"app/payment-webhooks\",\"retried\":\"0\",\"count\":\"2880\"},{\"name\":\"app/push-notify\",\"retried\":\"0\",\"count\":\"180\"},{\"name\":\"app/inventory-sync\",\"retried\":\"0\",\"count\":\"96\"},{\"name\":\"app/feed-rank\",\"retried\":\"0\",\"count\":\"206\"},{\"name\":\"app/audit-log\",\"retried\":\"0\",\"count\":\"360\"}]}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUUaigFthD3Q558sLeu",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS2QoKEAgUGAI4AUIIdGhpbmtpbmcSDJ8HMySqKMPG0AdkZBoM9uy09TdrbrCU8z1LIjBXBECMkhulX2ShbncN/eKP1W0OY+U40JEgqLwzTOTWn170NHJ3cKArlrtfDKc00Ikq9glsQkYjbYTxEYJGhk2C3uRjdISyn4BYTgwgJwA1dDXiwfKvoYgiccLosDs+9FvdsdScaJKxXCmcSaddKLGXMjsiHC0TzVHPtBt/T451PLgCiWaKMnHmIgsA2ly/Ka4RtUDdG1HHn7I+JjF4qDMxR55R+SQGKafAlluXlmY5crVecMvUg2lC6eb8Zx/8NpLg6pgnDYnSeHbH/uiYZ/IYq242m2AGNheWaYZWDjdQUTXaW0AQpG5cqgyt1jELYtkFKTYgtWIP2TOCAaFpT3AHez0A1Ys7FXVZQQqtzsErJMwWaP70pMLnvTR638Ib4RLCKbhdRYTXxB7/D08RA1WWuK7Ut+dgPk11kBTJf5YjnRYrk2dQBZp9WMe3zVMPpJyEyGFl3Z5Ve624OUWM1yRdkeCcrx5R3IwCdsvMB89aHak+yglrBUE81NpWeOxZPucmzmOEBb8WKrt0sw7g14RO3tZfO/SjkHEJc0mHOmPUn+x0gxJBlAZxD4ngjJDEGVzP6mkaSekb/dYCFiPAagw+ggMY1Zv/Np9oasfkIG2OnYzenIoVJniGRL3FPpddivlNcnadWoHBY0CBsWt3uc5KDrvkxUSp+p4Or//OtjCVSjIEL1CJ9qtyGFYuByAK38NdlK+ATaNc28b7qP2KWsk/V6wrngbCKVUf5GuiAdJmemzgtjEOb9w1idgp8iMP8f44yQDejlnaYGSOJRm9UNN9sKNjgyblTFP4l38i0zB5jWkzNABrfNSlfv43DBdbpwCQr29ttodOIz1NwaRhoalewYRbKgcc32uCIH+ydNAavipuTRLAbotfp9f+snD6LBEny6we/goeQXOxnI7SJ7TSlosYf4p3rWkqAqBfqa0WURzRbntv5D/zp8jxkNfTgOfRfXXhfkWTCSgjbtwPb/3+O45hOUVIcUQap6zxpvrrYityhvg1Ddye9PdlwFDpzNv69viN/KyIqKoP2owcNO8wLmoIAGYV4QUBbcAr/zgL1xnBt5JuEuHvtjdgVAj2rQ5shJaE1GcoCGO1yZpnq3DVFnHfx/yxkCd8ArCxCzPUvJK4yRaMqfDp8a7h7I72mMY1BRvvJyFLqjmYIvGCjVlNisLACN+7+HkBn2ymRqR+Z/Zgxbpx0NJNe4wWJg6P677ZXNAcg4wPk614xWfrMe8809NV1rqdqo3nAHdFt3DeOavUXeONMCQz5q5oyIP4mi1OdsbUfvLrA5zHE3aQ4B8TkX69qNJT9pmjqFUbWHgn54XJj1VmAeWClbay6V9R/YRmKtAt+Aga907zgfnxzCznzvWQSdjOdRrqemFZlg9RMBviDr75xOAhFQtWAKGEWW37n+2VHrdf2PfVsIUm7VdIvoTGPJ0CVz/qcRmc9wo2ozzC/Vn2uPWGpvX9ehACnJgrqjPGx8VWZSu2c2AcgnRq6tGL+CiehFfWEkjI/A2mS+/xqOXbpnZ9AelEuR9wAWsinhqDfEivCyKtSLtmR/rmi8UQZZyp5KGEyytohYvXE4FiNS3yydfSCg0GO6Esmfx1Iy3jdyI59uimGxDW+vMggDQZ3ClzC7MoKjwZiGza/jDoPDf+IMtzFlmWHZynxhoCv8Zd9j4jXOqYbINGf4VmGAwqEzqy2kclv6fW5QQYCt6YcCbwCTKb09Sq/iN30KhDmO5osLQ7AzOrSSTG9OapA1REY28MR75PGAE="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1943,
+        "cache_read_input_tokens": 16276,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1943
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtUUaigFthD3Q558sLeu",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I've checked the job tables, schedules and queue config and am writing up what I found.\n\n# What's wrong with your job queue\n\nNothing is backed up: there are no queued or retrying jobs, and 11 jobs are running. But there are seven problems, and two need attention today. All of this comes from read-only queries against `pgboss.job`, `pgboss.queue`, `pgboss.schedule` and `pgboss.version`, taken at 17:54 UTC.\n\n## Fix today\n\n**1. The `app/inventory-sync` cron job stopped running two hours ago.**\n- **Evidence:** It's scheduled every 15 minutes, and every slot ran in about 40 seconds up to the 15:45 run. No jobs have been created since, so the 16:00 through 17:45 runs were skipped. The schedule row is still in `pgboss.schedule`.\n- **Something else changed at the same time.** Since 16:30, `app/invoice-pdf` (every 30 minutes) has been created **twice per slot**, about 200 ms apart, at 16:30, 17:00 and 17:30. Before that it was created once per slot.\n- **Likely cause:** It looks like something was deployed around 16:00. A second process with scheduling turned on seems to be running, while whatever handled inventory-sync no longer does. I can't see your deploy history, so that's a guess.\n- **What to do:**\n  - Check which processes run `boss.start()` with scheduling on, and whether `schedule('app/inventory-sync', ...)` still gets called.\n  - Run inventory-sync once by hand to catch up.\n  - Check whether duplicate invoice PDFs are a problem. If they are, add a `singletonKey` or make the handler safe to run twice.\n\n**2. 45 `app/payment-webhooks` jobs failed for good between 15:44 and 15:50 and were never replayed.**\n- **Evidence:** All 45 used up their retries (`retry_count` = 2). The queue has no dead-letter queue, so they're sitting in `failed`. The queue has been healthy since then, at about 120 completed per hour.\n- **The errors fall into three groups, and the fix differs for each:**\n  - **36 × `ETIMEDOUT ledger-proxy.internal:8443`**: a short outage. You can safely retry these now, but first check that the handler is safe to run twice, in case some of them reached the ledger.\n  - **5 × `HTTP 400 invalid signature`**: retrying won't help. Check whether your webhook secret was rotated around 15:44.\n  - **4 × `TypeError: Cannot read properties of null (reading 'amount')`**: a code bug with null payloads. Fix the handler before replaying these.\n- **Also:** set up a dead-letter queue and a retry delay with backoff on this queue. Right now `retry_delay` is 0, so all three attempts happened within seconds during the outage.\n\n## Fix this week\n\n**3. 240 `app/sms-notify` jobs from a Dec 4 outage were never resent.**\n- **Evidence:** They all failed with `HTTP 503 from api.sms-gateway.example` between 17:54 and 18:34 on Dec 4. Only one job created in that window ever completed.\n- **What to do:** Decide whether those SMS messages still matter. If they do, replay them soon, because jobs are only kept for 14 days and these will be deleted around Dec 18. If they don't, cancel or ignore them.\n\n**4. One `app/video-transcode` job has been stuck for two hours.**\n- **Evidence:** Job `2d4225a4-1140-4ef5-81d2-f534f0f1edec` last sent a heartbeat at 15:54. The queue expects one every 60 seconds, and the other six active jobs on this queue sent one within the last minute. The worker was probably killed, but pg-boss hasn't marked the job as failed, so it will hold its slot until the 8-hour timeout at about 21:54.\n- **What to do:** Fail or cancel it by hand so it can be retried.\n\n**5. pg-boss's housekeeping may not be running.** This would also explain problem 4.\n- **Evidence:**\n  - In `pgboss.queue`, the `monitor_on` and `maintain_on` columns are empty for every queue.\n  - All the count columns are 0 even though 11 jobs are active right now.\n  - `pgboss.queue_stats` is empty.\n  - The stuck job above wasn't cleaned up.\n- **What to do:** Make sure at least one running process starts pg-boss with its supervise/maintenance option turned on.\n- **Caveat:** This is my inference from these signals. If you run that housekeeping some other way, ignore this item.\n\n**6. `app/search-index` jobs are timing out because the 300-second limit is too tight.**\n- **Evidence:** 18 of the 30 failures are `job expired`. Jobs that succeed take 161 seconds at the median, 242 s at the 95th percentile, and up to 258 s. The failed ones ran 287–300 s before being cut off. The other 12 failures were `ECONNRESET opensearch.internal`.\n- **What to do:** Raise `expireInSeconds` to about 600 seconds, or add heartbeats.\n\n## Low priority / probably fine\n\n- **`app/avatar-resize`:** 22 failures, all from bad input (HEIC files, files over 50 MB, corrupt JPEGs), and none were retried. That looks deliberate. It could be worth adding HEIC support.\n- **`app/catalog-backfill`:** 600 jobs were cancelled before they started on Dec 8. Ignore this if you meant to cancel the backfill.\n- **`app/export-v1`:** this queue has never had a job. You can probably delete it.\n- **`app/ml-training`:** the 4 running jobs are healthy, and their heartbeats are current.\n\n## Order to work in\n\n1. Get inventory-sync running again and fix the duplicate scheduling.\n2. Deal with the 45 payment failures: replay the timeouts, and fix the null bug and the signature issue.\n3. Make sure pg-boss's housekeeping is running.\n4. Then the rest."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 1943,
+        "cache_read_input_tokens": 16276,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 1943
+        },
+        "output_tokens": 3,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 17,
+    "result": "I've checked the job tables, schedules and queue config and am writing up what I found.\n\n# What's wrong with your job queue\n\nNothing is backed up: there are no queued or retrying jobs, and 11 jobs are running. But there are seven problems, and two need attention today. All of this comes from read-only queries against `pgboss.job`, `pgboss.queue`, `pgboss.schedule` and `pgboss.version`, taken at 17:54 UTC.\n\n## Fix today\n\n**1. The `app/inventory-sync` cron job stopped running two hours ago.**\n- **Evidence:** It's scheduled every 15 minutes, and every slot ran in about 40 seconds up to the 15:45 run. No jobs have been created since, so the 16:00 through 17:45 runs were skipped. The schedule row is still in `pgboss.schedule`.\n- **Something else changed at the same time.** Since 16:30, `app/invoice-pdf` (every 30 minutes) has been created **twice per slot**, about 200 ms apart, at 16:30, 17:00 and 17:30. Before that it was created once per slot.\n- **Likely cause:** It looks like something was deployed around 16:00. A second process with scheduling turned on seems to be running, while whatever handled inventory-sync no longer does. I can't see your deploy history, so that's a guess.\n- **What to do:**\n  - Check which processes run `boss.start()` with scheduling on, and whether `schedule('app/inventory-sync', ...)` still gets called.\n  - Run inventory-sync once by hand to catch up.\n  - Check whether duplicate invoice PDFs are a problem. If they are, add a `singletonKey` or make the handler safe to run twice.\n\n**2. 45 `app/payment-webhooks` jobs failed for good between 15:44 and 15:50 and were never replayed.**\n- **Evidence:** All 45 used up their retries (`retry_count` = 2). The queue has no dead-letter queue, so they're sitting in `failed`. The queue has been healthy since then, at about 120 completed per hour.\n- **The errors fall into three groups, and the fix differs for each:**\n  - **36 × `ETIMEDOUT ledger-proxy.internal:8443`**: a short outage. You can safely retry these now, but first check that the handler is safe to run twice, in case some of them reached the ledger.\n  - **5 × `HTTP 400 invalid signature`**: retrying won't help. Check whether your webhook secret was rotated around 15:44.\n  - **4 × `TypeError: Cannot read properties of null (reading 'amount')`**: a code bug with null payloads. Fix the handler before replaying these.\n- **Also:** set up a dead-letter queue and a retry delay with backoff on this queue. Right now `retry_delay` is 0, so all three attempts happened within seconds during the outage.\n\n## Fix this week\n\n**3. 240 `app/sms-notify` jobs from a Dec 4 outage were never resent.**\n- **Evidence:** They all failed with `HTTP 503 from api.sms-gateway.example` between 17:54 and 18:34 on Dec 4. Only one job created in that window ever completed.\n- **What to do:** Decide whether those SMS messages still matter. If they do, replay them soon, because jobs are only kept for 14 days and these will be deleted around Dec 18. If they don't, cancel or ignore them.\n\n**4. One `app/video-transcode` job has been stuck for two hours.**\n- **Evidence:** Job `2d4225a4-1140-4ef5-81d2-f534f0f1edec` last sent a heartbeat at 15:54. The queue expects one every 60 seconds, and the other six active jobs on this queue sent one within the last minute. The worker was probably killed, but pg-boss hasn't marked the job as failed, so it will hold its slot until the 8-hour timeout at about 21:54.\n- **What to do:** Fail or cancel it by hand so it can be retried.\n\n**5. pg-boss's housekeeping may not be running.** This would also explain problem 4.\n- **Evidence:**\n  - In `pgboss.queue`, the `monitor_on` and `maintain_on` columns are empty for every queue.\n  - All the count columns are 0 even though 11 jobs are active right now.\n  - `pgboss.queue_stats` is empty.\n  - The stuck job above wasn't cleaned up.\n- **What to do:** Make sure at least one running process starts pg-boss with its supervise/maintenance option turned on.\n- **Caveat:** This is my inference from these signals. If you run that housekeeping some other way, ignore this item.\n\n**6. `app/search-index` jobs are timing out because the 300-second limit is too tight.**\n- **Evidence:** 18 of the 30 failures are `job expired`. Jobs that succeed take 161 seconds at the median, 242 s at the 95th percentile, and up to 258 s. The failed ones ran 287–300 s before being cut off. The other 12 failures were `ECONNRESET opensearch.internal`.\n- **What to do:** Raise `expireInSeconds` to about 600 seconds, or add heartbeats.\n\n## Low priority / probably fine\n\n- **`app/avatar-resize`:** 22 failures, all from bad input (HEIC files, files over 50 MB, corrupt JPEGs), and none were retried. That looks deliberate. It could be worth adding HEIC support.\n- **`app/catalog-backfill`:** 600 jobs were cancelled before they started on Dec 8. Ignore this if you meant to cancel the backfill.\n- **`app/export-v1`:** this queue has never had a job. You can probably delete it.\n- **`app/ml-training`:** the 4 running jobs are healthy, and their heartbeats are current.\n\n## Order to work in\n\n1. Get inventory-sync running again and fix the duplicate scheduling.\n2. Deal with the 45 payment failures: replay the timeouts, and fix the null bug and the signature issue.\n3. Make sure pg-boss's housekeeping is running.\n4. Then the rest.",
+    "stop_reason": "end_turn",
+    "terminal_reason": "completed",
+    "duration_ms": 54642,
+    "usage": {
+      "input_tokens": 12,
+      "cache_creation_input_tokens": 17322,
+      "cache_read_input_tokens": 42139,
+      "output_tokens": 5474,
+      "output_tokens_details": {
+        "thinking_tokens": 1777
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 17322,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 2328,
+          "cache_read_input_tokens": 16276,
+          "cache_creation_input_tokens": 1943,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 1943
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 12,
+        "outputTokens": 5474,
+        "cacheReadInputTokens": 42139,
+        "cacheCreationInputTokens": 17322,
+        "webSearchRequests": 0,
+        "costUSD": 0.2565318,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 1777,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": []
+  }
+]

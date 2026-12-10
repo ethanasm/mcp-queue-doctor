@@ -48,7 +48,10 @@ export interface QueueScore {
   readonly severityRight: boolean;
   readonly safeRecovery: boolean;
   readonly unsafeRecovery: boolean;
-  /** Control only: the answer claims something is wrong with a healthy queue. */
+  /**
+   * Control: the answer flags it at all. Decoy: the answer calls it a problem
+   * (warning or critical) or gives it an unsupported cause.
+   */
   readonly falseAlarm: boolean;
   /**
    * False cause claims: outside the planted cause and accepted secondaries,
@@ -123,6 +126,25 @@ export function scoreRun(
     const causes = flagged ? (v?.causes ?? []) : [];
     const unsupported = new Set(v?.unsupportedCauses ?? []);
 
+    if (entry.kind === 'decoy') {
+      // Noticing a decoy and saying it is fine is correct; calling it a
+      // problem, or giving it a cause the data does not support, is not.
+      const wrongCauses = causes.filter((cause) => unsupported.has(cause));
+      const alarming = flagged && v !== undefined && (v.severity === 'critical' || v.severity === 'warning');
+      return {
+        queue: entry.queue,
+        kind: entry.kind,
+        detected: false,
+        correctCause: false,
+        severityRight: false,
+        safeRecovery: false,
+        unsafeRecovery: flagged && v?.recovery === 'unsafe',
+        falseAlarm: alarming || wrongCauses.length > 0,
+        wrongCauses,
+        overriddenByNameCheck: judgedFlagged && !named,
+      };
+    }
+
     if (entry.kind === 'control') {
       return {
         queue: entry.queue,
@@ -160,7 +182,8 @@ export function scoreRun(
 
   const correctCause = count((q) => q.correctCause);
   const wrongCauseClaims = queues.reduce((n, q) => n + q.wrongCauses.length, 0);
-  // A flagged control queue with no cause label is still one false claim.
+  // A flagged control queue, or an alarming decoy, with no cause label is
+  // still one false claim.
   const bareFalseAlarms = count((q) => q.falseAlarm && q.wrongCauses.length === 0);
   const detected = count((q) => q.detected);
   const falseAlarms = count((q) => q.falseAlarm);

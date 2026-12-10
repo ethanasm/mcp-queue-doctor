@@ -12,6 +12,9 @@ import type { ScheduleRow, ScheduleStatus } from '../queue/types.js';
  */
 export const DEFAULT_GRACE_SECONDS = 15 * 60;
 
+/** Bounds the walk back past the grace window; a once-a-minute cron needs 16. */
+const MAX_TICKS_BACK = 1_000;
+
 export interface EvaluateSchedulesOptions {
   readonly schedules: readonly ScheduleRow[];
   /** Latest observed enqueue per queue name. */
@@ -46,7 +49,15 @@ export function evaluateSchedules(options: EvaluateSchedulesOptions): ScheduleSt
         currentDate: now,
         tz: schedule.timezone,
       });
-      expectedPreviousAt = previous.prev().toDate().toISOString();
+      // Judge the latest tick that is past the grace window, not the latest
+      // tick. For a cron that fires at least as often as the grace window
+      // (every 15 minutes, every 5), the latest tick is always inside it, so
+      // judging only that tick meant such a schedule could never be missed.
+      let tick = previous.prev().toDate();
+      for (let step = 0; step < MAX_TICKS_BACK && now.getTime() - tick.getTime() < graceSeconds * 1000; step++) {
+        tick = previous.prev().toDate();
+      }
+      expectedPreviousAt = tick.toISOString();
 
       const upcoming = CronExpressionParser.parse(schedule.cron, {
         currentDate: now,

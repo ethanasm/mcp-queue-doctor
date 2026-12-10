@@ -190,6 +190,17 @@ describeIfConfigured('pg-boss versions (integration)', () => {
         expect(probe.features).toContain('expireSeconds');
       }
     });
+
+    it('reads how long finished rows are kept from deletion_seconds, not retention_seconds', async () => {
+      // pg-boss defaults: retention_seconds 14 days (how long an unstarted job
+      // may wait), deletion_seconds 7 days (how long finished rows are kept).
+      // The rules quote the second; reading the first told agents 14 days.
+      for (const schema of ['qd_it_v11', 'qd_it_v12']) {
+        const configs = await adapterFor(schema).queueConfigs();
+        const alpha = configs.find((config) => config.queue === 'it/alpha');
+        expect(alpha?.deleteAfterSeconds).toBe(7 * 24 * 3600);
+      }
+    });
   });
 
   describe('read-only enforcement against a real database', () => {
