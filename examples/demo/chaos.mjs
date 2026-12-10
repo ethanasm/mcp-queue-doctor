@@ -236,9 +236,12 @@ async function missedSchedule() {
  * being registered twice in one process, so every run happens double.
  */
 async function duplicateRegistration() {
-  const now = Date.now();
-  for (let tick = 1; tick <= 5; tick++) {
-    const firedAt = now - tick * HOUR;
+  // Fire on the cron's own hour boundaries, ending at the most recent one. Ticks
+  // stamped relative to seeding time (say :35) leave the next :00 unfired, so
+  // missed-schedule reported a sixth finding the demo never planted.
+  const lastTick = Math.floor(Date.now() / HOUR) * HOUR;
+  for (let tick = 0; tick < 5; tick++) {
+    const firedAt = lastTick - tick * HOUR;
     for (let copy = 0; copy < 2; copy++) {
       await insertJob({
         queue: QUEUES.cleanup,
