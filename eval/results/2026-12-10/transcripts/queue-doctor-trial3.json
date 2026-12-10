@@ -1,0 +1,488 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "model": "claude-opus-5-5",
+    "tools": [
+      "mcp__queue-doctor__diagnose",
+      "mcp__queue-doctor__failed_jobs",
+      "mcp__queue-doctor__job_detail",
+      "mcp__queue-doctor__missed_schedules",
+      "mcp__queue-doctor__queue_overview",
+      "mcp__queue-doctor__schedule_status",
+      "mcp__queue-doctor__server_info",
+      "mcp__queue-doctor__stuck_jobs"
+    ],
+    "mcp_servers": [
+      {
+        "name": "queue-doctor",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "claude_code_version": "2.1.303"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTDjZD3GrAYVsarYxQE",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01EwydbwPRFezPTYQPfV9QSH",
+          "name": "mcp__queue-doctor__diagnose",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 788,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 788
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTDjZD3GrAYVsarYxQE",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_0131NybAwESvtcVzj4oikLV9",
+          "name": "mcp__queue-doctor__server_info",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 788,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 788
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01EwydbwPRFezPTYQPfV9QSH",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:38:29.572Z\",\n  \"windowHours\": 24,\n  \"summary\": {\n    \"critical\": 2,\n    \"warning\": 3,\n    \"info\": 2,\n    \"healthy\": false,\n    \"headline\": \"2 critical, 3 warning, 2 info. Most urgent: 140 failures in demo/corpus-fill, 91% one error.\"\n  },\n  \"logs\": {\n    \"provider\": \"none\",\n    \"configured\": false,\n    \"ok\": false,\n    \"error\": null\n  },\n  \"schema\": {\n    \"dialect\": \"pgboss-v11plus\",\n    \"schemaVersion\": 37,\n    \"versionVerified\": true,\n    \"limitations\": []\n  },\n  \"findings\": [\n    {\n      \"rule\": \"retry-storm\",\n      \"severity\": \"critical\",\n      \"title\": \"140 failures in demo/corpus-fill, 91% one error\",\n      \"queue\": \"demo/corpus-fill\",\n      \"explanation\": \"demo/corpus-fill failed 140 times over 3m, peaking at 50 failures in a single minute. 91% share one error, which looks like an upstream rate limit or exhausted quota. This is one fault reproduced many times, not many separate faults — so the fix belongs at the source, and retrying the jobs individually will simply reproduce it again.\",\n      \"evidence\": {\n        \"totalFailures\": 140,\n        \"dominantError\": \"HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)\",\n        \"dominantCount\": 128,\n        \"dominantSharePct\": 91,\n        \"classifiedAs\": \"rate_limit\",\n        \"peakFailuresPerMinute\": 50,\n        \"spanSeconds\": 159,\n        \"firstFailureAt\": \"2026-12-10T15:38:28.341Z\",\n        \"lastFailureAt\": \"2026-12-10T15:41:07.341Z\",\n        \"otherErrors\": [\n          {\n            \"message\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\",\n            \"count\": 12\n          }\n        ],\n        \"busiestMinutes\": [\n          {\n            \"bucketStart\": \"2026-12-10T15:39:00.000Z\",\n            \"count\": 50\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:40:00.000Z\",\n            \"count\": 50\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:38:00.000Z\",\n            \"count\": 32\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:41:00.000Z\",\n            \"count\": 8\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Stop enqueuing to demo/corpus-fill until the cause is addressed — every new job feeds the same failure.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm when the upstream quota window resets, and treat that — not the failure count — as the time to resume.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Add a cooldown gate in the client: after N consecutive 429s, suppress calls for a fixed period instead of retrying each job individually.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Do NOT bulk-retry these jobs yet. The upstream is still limited, so a retry sweep re-burns the retry budget and produces a second storm.\",\n          \"safety\": \"dangerous\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"stuck-jobs\",\n      \"severity\": \"critical\",\n      \"title\": \"3 stuck job(s) in demo/image-resize, oldest active 4h\",\n      \"queue\": \"demo/image-resize\",\n      \"explanation\": \"3 job(s) in demo/image-resize have a worker that stopped sending heartbeats — the process holding them is almost certainly gone (killed without a graceful shutdown, OOM, or a container replaced mid-job). The rows will stay active until pg-boss maintenance reclaims them at expiry.\",\n      \"evidence\": {\n        \"stuckCount\": 3,\n        \"heartbeatAbandoned\": 3,\n        \"pastExpiry\": 3,\n        \"oldestActiveSeconds\": 15601,\n        \"samples\": [\n          {\n            \"id\": \"4b1be32c-e33f-4399-bcb3-be2eae132268\",\n            \"activeSeconds\": 15601,\n            \"expireSeconds\": 900,\n            \"heartbeatAgeSeconds\": 12001\n          },\n          {\n            \"id\": \"867428a1-b691-45e8-8b5f-6318c70f1d34\",\n            \"activeSeconds\": 15001,\n            \"expireSeconds\": 900,\n            \"heartbeatAgeSeconds\": 11401\n          },\n          {\n            \"id\": \"c2829512-35b4-40a4-86d5-3d482070ba48\",\n            \"activeSeconds\": 14401,\n            \"expireSeconds\": 900,\n            \"heartbeatAgeSeconds\": 10801\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm whether a worker process is actually alive and consuming this queue. If one is, the jobs are slow rather than stuck and nothing needs doing.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check that pg-boss maintenance is running — it is what reclaims expired active jobs, and if it has stopped, every queue will accumulate them.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the worker is confirmed dead, let maintenance reclaim the jobs at expiry rather than intervening.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Only if the jobs must clear immediately and you are certain no worker still holds them, fail the rows by hand. Doing this while a worker is alive gives you two runs of the same job.\",\n          \"safety\": \"dangerous\",\n          \"command\": \"-- verify no live worker first\\nSELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name = 'demo/image-resize' AND state = 'active';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"expiry-overrun\",\n      \"severity\": \"warning\",\n      \"title\": \"9 jobs in demo/album-sync are being killed at their 60s expiry\",\n      \"queue\": \"demo/album-sync\",\n      \"explanation\": \"9 of 9 recent failures in demo/album-sync ran to within 95% of the queue's 60s expiry before failing. Jobs that fail on their own fail at varied durations; a cluster at the limit means pg-boss is reclaiming them mid-flight. The handler is not broken — it is being cut off, so the error it reports is a symptom and retrying it changes nothing.\",\n      \"evidence\": {\n        \"expireSeconds\": 60,\n        \"jobsAtExpiry\": 9,\n        \"totalRecentFailures\": 9,\n        \"durationsSeconds\": [\n          58,\n          59,\n          60,\n          58,\n          59,\n          60,\n          58,\n          59,\n          60\n        ],\n        \"sampleJobIds\": [\n          \"180d657b-2019-4428-96cb-f0062cb731ad\",\n          \"43774e63-38d4-4fdc-ab41-81357841fd7c\",\n          \"4004a412-efe2-458d-9745-d0ae2baee5ef\",\n          \"2db2f4f9-ad59-4ab0-afca-95ea0ec5b775\",\n          \"f38912d5-7f58-48ee-9a51-e6bd7bd567c4\"\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Give the handler an internal wall-clock budget shorter than the expiry, so it stops cleanly with partial progress instead of being killed mid-write.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Process work stalest-first, so a truncated run still cycles the whole backlog over successive runs rather than re-doing the same head every time.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Raise the queue's expiry above the real runtime if the work genuinely needs longer than 60s.\",\n          \"safety\": \"caution\",\n          \"command\": \"-- inspect current settings\\nSELECT name, expire_seconds, retention_seconds FROM pgboss.queue WHERE name = 'demo/album-sync';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"duplicate-registration\",\n      \"severity\": \"warning\",\n      \"title\": \"demo/cleanup was enqueued more than once for 5 scheduled tick(s)\",\n      \"queue\": \"demo/cleanup\",\n      \"explanation\": \"demo/cleanup is a scheduled queue, so each tick should produce exactly one job — but 5 tick(s) produced more, up to 2 at once. That is the signature of the same schedule or worker being registered twice in one process, which doubles every run: double the upstream calls, double the cost, and any non-idempotent handler doing its work twice.\",\n      \"evidence\": {\n        \"duplicatedTicks\": 5,\n        \"worstTickCount\": 2,\n        \"samples\": [\n          {\n            \"queue\": \"demo/cleanup\",\n            \"firedAt\": \"2026-12-10T17:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"demo/cleanup\",\n            \"firedAt\": \"2026-12-10T16:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"demo/cleanup\",\n            \"firedAt\": \"2026-12-10T15:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"demo/cleanup\",\n            \"firedAt\": \"2026-12-10T14:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"demo/cleanup\",\n            \"firedAt\": \"2026-12-10T13:00:00.000Z\",\n            \"count\": 2\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Make job registration idempotent — guard it so a second call against the same instance is suppressed rather than adding another consumer.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check whether your framework invokes the registration entry point more than once per process (hot reload and instrumentation hooks are the usual culprits).\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm handlers are idempotent, since some runs have already happened twice.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"missed-schedule\",\n      \"severity\": \"warning\",\n      \"title\": \"demo/nightly-report missed its scheduled run by 10h\",\n      \"queue\": \"demo/nightly-report\",\n      \"explanation\": \"demo/nightly-report was expected to fire at 2026-12-10T08:00:00.000Z (\\\"0 3 * * *\\\" America/New_York) but its most recent job was enqueued at 2026-12-07T17:38:28.391Z — 10h late. The queue has fired before, so the schedule is registered; something stopped it recently.\",\n      \"evidence\": {\n        \"cron\": \"0 3 * * *\",\n        \"timezone\": \"America/New_York\",\n        \"expectedPreviousAt\": \"2026-12-10T08:00:00.000Z\",\n        \"nextExpectedAt\": \"2026-12-11T08:00:00.000Z\",\n        \"lastFiredAt\": \"2026-12-07T17:38:28.391Z\",\n        \"latenessSeconds\": 34710,\n        \"rowsCurrentlyInQueue\": 1\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Check that the process which registers schedules is running, and that it registered this one at boot.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm pg-boss cron is active — the version table records when it last ran, and a stopped cron stops every schedule at once.\",\n          \"safety\": \"safe\",\n          \"command\": \"SELECT version, cron_on FROM pgboss.version;\"\n        },\n        {\n          \"action\": \"Verify the timezone is what you meant: this schedule is evaluated in America/New_York.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Enqueue one run by hand to confirm the handler still works, once the cause is known.\",\n          \"safety\": \"caution\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"dead-queue\",\n      \"severity\": \"info\",\n      \"title\": \"demo/legacy-export has been registered for 45d and has had no jobs for at least 14d\",\n      \"queue\": \"demo/legacy-export\",\n      \"explanation\": \"demo/legacy-export was registered 45d ago and currently holds no rows in any state. It has no schedule, so nothing enqueues it automatically. That is expected for a queue driven on demand and idle right now — but it also looks exactly like a producer that stopped, or a handler whose registration was dropped in a refactor. Finished rows are deleted after 14d, so an empty table only proves the queue has been idle that long — not that it has never run.\",\n      \"evidence\": {\n        \"registeredAt\": \"2026-10-26T17:38:28.409Z\",\n        \"ageSeconds\": 3888001,\n        \"totalRows\": 0,\n        \"retentionSeconds\": 1209600,\n        \"idleAtLeastSeconds\": 1209600\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm this queue is still meant to be in use. If it is on-demand and simply idle, nothing is wrong.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"If work should be arriving, check the producer rather than the worker — there is nothing here for a worker to have failed at.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retention-window\",\n      \"severity\": \"info\",\n      \"title\": \"demo/webhooks holds 40 failed rows older than the window\",\n      \"queue\": \"demo/webhooks\",\n      \"explanation\": \"demo/webhooks has 40 rows in the failed state, but only 0 of them failed within the last 1d. The rest are retained history, not current breakage — pg-boss keeps terminal rows for the queue's retention period (14d) before deleting them. Counting failed rows without a time bound reports failures from bugs that were fixed days ago.\",\n      \"evidence\": {\n        \"failedAllTime\": 40,\n        \"failedInWindow\": 0,\n        \"staleFailedRows\": 40,\n        \"windowSeconds\": 86400,\n        \"retentionSeconds\": 1209600\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Bound any failed-job count on when the job finished, not on the row merely existing. This is the difference between \\\"did something break last night\\\" and \\\"has anything ever broken\\\".\",\n          \"safety\": \"safe\"\n        }\n      ]\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_0131NybAwESvtcVzj4oikLV9",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"server\": {\n    \"name\": \"mcp-queue-doctor\",\n    \"version\": \"0.3.0\"\n  },\n  \"adapter\": \"pg-boss\",\n  \"configuration\": {\n    \"schema\": \"pgboss\",\n    \"statementTimeoutMs\": 5000,\n    \"maxRows\": 500,\n    \"thresholds\": {\n      \"effective\": {\n        \"stormMinFailures\": 20,\n        \"stormDominantShare\": 0.5,\n        \"stormPeakPerMinute\": 5,\n        \"stormCriticalFailures\": 100,\n        \"expiryProximity\": 0.95,\n        \"expiryMinJobs\": 3,\n        \"heartbeatMissedMultiplier\": 3,\n        \"missedScheduleCriticalSeconds\": 86400,\n        \"retentionMismatchMin\": 5,\n        \"duplicateTickMin\": 2,\n        \"idleQueueSeconds\": 604800,\n        \"correlatedLogSample\": 5\n      },\n      \"overridden\": [],\n      \"hint\": \"Defaults are tuned to one production queue. Override any of them with JSON in QUEUE_DOCTOR_THRESHOLDS, e.g. {\\\"stormMinFailures\\\":50,\\\"idleQueueSeconds\\\":2592000}.\"\n    },\n    \"logCorrelation\": {\n      \"provider\": \"none\",\n      \"enabled\": false,\n      \"hint\": \"Set QUEUE_DOCTOR_AXIOM_TOKEN, QUEUE_DOCTOR_AXIOM_DATASET and QUEUE_DOCTOR_AXIOM_ORG_ID to have findings quote the application log lines behind a failure.\"\n    }\n  },\n  \"database\": {\n    \"reachable\": true\n  },\n  \"schemaProbe\": {\n    \"backend\": \"pg-boss\",\n    \"capabilities\": {\n      \"retainsFinishedJobs\": true,\n      \"jobExpiry\": true,\n      \"heartbeats\": true,\n      \"schedules\": true,\n      \"queueConfig\": true,\n      \"firingHistory\": true\n    },\n    \"schema\": \"pgboss\",\n    \"tables\": [\n      \"bam\",\n      \"job\",\n      \"job_common\",\n      \"job_dependency\",\n      \"queue\",\n      \"queue_stats\",\n      \"queue_stats_20261210\",\n      \"queue_stats_20261211\",\n      \"schedule\",\n      \"subscription\",\n      \"version\",\n      \"warning\"\n    ],\n    \"schemaVersion\": 37,\n    \"dialect\": {\n      \"id\": \"pgboss-v11plus\",\n      \"label\": \"pg-boss v11+ (single-table, snake_case, expire_seconds)\",\n      \"supported\": true,\n      \"versionVerified\": true,\n      \"verifiedAgainst\": [\n        {\n          \"schemaVersion\": 26,\n          \"release\": \"11.1.2\"\n        },\n        {\n          \"schemaVersion\": 37,\n          \"release\": \"12.27.0\"\n        }\n      ]\n    },\n    \"features\": [\n      \"completedOn\",\n      \"createdOn\",\n      \"data\",\n      \"deadLetter\",\n      \"expireSeconds\",\n      \"heartbeatOn\",\n      \"heartbeatSeconds\",\n      \"id\",\n      \"keepUntil\",\n      \"name\",\n      \"output\",\n      \"policy\",\n      \"priority\",\n      \"retryCount\",\n      \"retryLimit\",\n      \"singletonKey\",\n      \"startAfter\",\n      \"startedOn\",\n      \"state\"\n    ],\n    \"hasQueueTable\": true,\n    \"hasScheduleTable\": true,\n    \"supported\": true,\n    \"reason\": \"Schema \\\"pgboss\\\" matches pg-boss v11+ (single-table, snake_case, expire_seconds).\",\n    \"limitations\": []\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTDoAFd4PBLKoArZaYK",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSkgcKEAgUGAI4AUIIdGhpbmtpbmcSDPuEDfRsGs/44KZfwhoMOGQpGYA4O5vAOLoFIjAkjLEJeTqAH7pjyJ9dusAH/sxfzvN71dybT+8M5xJ7dM20APGZX9AN6dNyJgxSn24qrwbHbzxQFCFUO8AQrNQeWmz2o/OOrLVSHqFxwtDSyC4GsW/mWz5y9ahgIRriNM2c5sW3ifn7L1XPSt4L1PYz+U6C9JktlQhdXJk3kwjMkSkW4SumO0PrPhF9VK+8GORaultKRnWRnbHKaFhePYRsYHVXADF/bn7ccu8r5ssbYOQ7oBr8WoPKGwTZoJMuZBq4LCSd7P4blf3tiQtxOLW9iB7dkQ+kq/YrxyhXyGT9csz7wptU9w6F4QcdcyYmfDcHB/u/qb+zvjKO40VS0hT5g4go0lSOs4SNDpOt/aNcOq7A7CqqkQkYS21XfpXlb1v8A2TQol8u8ZoS1ltVb1LsRqjDMIhKYHdid/7UFXycGL1m/aVSYdI4phW+M+uuBYW0VizChflq/H4+uKzvw3E5xEZQFn++ZNOAGESKRlkWlcERaxfv5wduOdaWruelHaYTp4augyVD9V0TnROQ1vX45hTXITsDvC+vDrZKpxijwhyxlXsmGU1HNegkNQJEOVDDYJ6MdkdeURRboT5OkrBGHWOyWFCQe5AvVKXaX87d8KPUefzEWzzI8l4doqfqxmtjrlAcEQ/SfyYP9xXeaHox5kCs6pkkWQyI56FIMAmBOY/dJJOYpudZIIxfo3gnd+48x6qIkEmp7G1K0PtOhx3ADZM3LTSmiViTIRS5BBbEo2N1S5jQUQ+JphXgtNzi98j9pEZc9JT1hvYrqjivhoFzYR9igYl/60zpyTlit7QyBteYdd1qUNn3krHpxLXAZQqv1ao+Ccv55sbrk3BnAkEx8DWHd9SkuMoOe1VRRLH5aQAKjGEgWDK+VzoOOAffkqncqOs0HQRNOx4YqmcP/Cv4Mu0BtgsX0Z0jsBMAdkd8GBe2r3bOsTctK/RlGYV9WpCxTn/u4DTlcjaHpOuQtaL3qDU+bN2mFanzbwS86zPd7T846+p3vzG0Gjtgzk4zj5Zuq/e1JD5WVrXV8zgCfindpAOWZdXd2wRkihoZmeMlbxT6uK5T/lqA+5WyYrsl7lU71zvdfQHHJ7abrM34b3G14NUaRr6J6PghdoRfaDhSDI55U0ZLQ37E5j8+dUR1NNZhZhgB"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6263,
+        "cache_read_input_tokens": 3487,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6263
+        },
+        "output_tokens": 7,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTDoAFd4PBLKoArZaYK",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01FeJMQ9fkbG15wJa12n9f4o",
+          "name": "mcp__queue-doctor__job_detail",
+          "input": {
+            "jobId": "4b1be32c-e33f-4399-bcb3-be2eae132268"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6263,
+        "cache_read_input_tokens": 3487,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6263
+        },
+        "output_tokens": 7,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01FeJMQ9fkbG15wJa12n9f4o",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"found\": true,\n  \"job\": {\n    \"id\": \"4b1be32c-e33f-4399-bcb3-be2eae132268\",\n    \"queue\": \"demo/image-resize\",\n    \"state\": \"active\",\n    \"createdAt\": \"2026-12-10T12:38:28.390Z\",\n    \"startedAt\": \"2026-12-10T13:18:28.390Z\",\n    \"completedAt\": null,\n    \"keepUntil\": \"2027-01-09T17:38:28.390Z\",\n    \"startAfter\": \"2026-12-10T17:38:28.390Z\",\n    \"retryCount\": 0,\n    \"retryLimit\": 2,\n    \"expireSeconds\": 900,\n    \"deadLetter\": null,\n    \"policy\": null,\n    \"durationSeconds\": 15604,\n    \"output\": null,\n    \"data\": null\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTDoAFd4PBLKoArZaYK",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01BeJt27w8Fz11ohP3nYVNPq",
+          "name": "mcp__queue-doctor__failed_jobs",
+          "input": {
+            "queue": "demo/corpus-fill",
+            "limit": 5
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6263,
+        "cache_read_input_tokens": 3487,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6263
+        },
+        "output_tokens": 7,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01BeJt27w8Fz11ohP3nYVNPq",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"windowHours\": 24,\n  \"queue\": \"demo/corpus-fill\",\n  \"returned\": 5,\n  \"jobs\": [\n    {\n      \"id\": \"d83d4c5e-04fb-47e4-9011-4dfaf116553b\",\n      \"queue\": \"demo/corpus-fill\",\n      \"createdAt\": \"2026-12-10T15:41:05.341Z\",\n      \"startedAt\": \"2026-12-10T15:41:06.341Z\",\n      \"failedAt\": \"2026-12-10T15:41:07.341Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 1,\n      \"errorMessage\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\"\n    },\n    {\n      \"id\": \"367cfe4f-dbf6-406e-a4ae-aac6f6c69c5e\",\n      \"queue\": \"demo/corpus-fill\",\n      \"createdAt\": \"2026-12-10T15:41:04.341Z\",\n      \"startedAt\": \"2026-12-10T15:41:05.341Z\",\n      \"failedAt\": \"2026-12-10T15:41:06.341Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 1,\n      \"errorMessage\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\"\n    },\n    {\n      \"id\": \"75f116f4-207b-4345-935b-b20b2cfaa92e\",\n      \"queue\": \"demo/corpus-fill\",\n      \"createdAt\": \"2026-12-10T15:41:03.341Z\",\n      \"startedAt\": \"2026-12-10T15:41:04.341Z\",\n      \"failedAt\": \"2026-12-10T15:41:05.341Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 1,\n      \"errorMessage\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\"\n    },\n    {\n      \"id\": \"6b6f29fc-1a2a-4607-b2dd-089a93851c58\",\n      \"queue\": \"demo/corpus-fill\",\n      \"createdAt\": \"2026-12-10T15:41:02.341Z\",\n      \"startedAt\": \"2026-12-10T15:41:03.341Z\",\n      \"failedAt\": \"2026-12-10T15:41:04.341Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 1,\n      \"errorMessage\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\"\n    },\n    {\n      \"id\": \"8582099b-b8b4-4d1f-a8f5-66abe6b205c1\",\n      \"queue\": \"demo/corpus-fill\",\n      \"createdAt\": \"2026-12-10T15:41:01.341Z\",\n      \"startedAt\": \"2026-12-10T15:41:02.341Z\",\n      \"failedAt\": \"2026-12-10T15:41:03.341Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 1,\n      \"errorMessage\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\"\n    }\n  ],\n  \"breakdown\": [\n    {\n      \"queue\": \"demo/corpus-fill\",\n      \"total\": 140,\n      \"topErrors\": [\n        {\n          \"message\": \"HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)\",\n          \"count\": 128\n        },\n        {\n          \"message\": \"TypeError: Cannot read properties of undefined (reading \\\"tracks\\\")\",\n          \"count\": 12\n        }\n      ],\n      \"buckets\": [\n        {\n          \"bucketStart\": \"2026-12-10T15:38:00.000Z\",\n          \"count\": 32\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:39:00.000Z\",\n          \"count\": 50\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:40:00.000Z\",\n          \"count\": 50\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:41:00.000Z\",\n          \"count\": 8\n        }\n      ],\n      \"firstAt\": \"2026-12-10T15:38:28.341Z\",\n      \"lastAt\": \"2026-12-10T15:41:07.341Z\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTDoAFd4PBLKoArZaYK",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Pvmma1EohDf2Cq1itTrEw7",
+          "name": "mcp__queue-doctor__schedule_status",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 6263,
+        "cache_read_input_tokens": 3487,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 6263
+        },
+        "output_tokens": 7,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01Pvmma1EohDf2Cq1itTrEw7",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:38:32.887Z\",\n  \"graceMinutes\": 15,\n  \"scheduleCount\": 2,\n  \"schedules\": [\n    {\n      \"queue\": \"demo/cleanup\",\n      \"key\": \"\",\n      \"cron\": \"0 * * * *\",\n      \"timezone\": \"UTC\",\n      \"updatedAt\": \"2026-11-10T17:38:28.338Z\",\n      \"createdAt\": \"2026-11-10T17:38:28.338Z\",\n      \"lastFiredAt\": \"2026-12-10T17:00:00.000Z\",\n      \"expectedPreviousAt\": \"2026-12-10T17:00:00.000Z\",\n      \"nextExpectedAt\": \"2026-12-10T18:00:00.000Z\",\n      \"latenessSeconds\": null,\n      \"missed\": false,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    },\n    {\n      \"queue\": \"demo/nightly-report\",\n      \"key\": \"\",\n      \"cron\": \"0 3 * * *\",\n      \"timezone\": \"America/New_York\",\n      \"updatedAt\": \"2026-11-10T17:38:28.338Z\",\n      \"createdAt\": \"2026-11-10T17:38:28.338Z\",\n      \"lastFiredAt\": \"2026-12-07T17:38:28.391Z\",\n      \"expectedPreviousAt\": \"2026-12-10T08:00:00.000Z\",\n      \"nextExpectedAt\": \"2026-12-11T08:00:00.000Z\",\n      \"latenessSeconds\": 34713,\n      \"missed\": true,\n      \"tooNewToJudge\": false,\n      \"cronError\": null\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTE388uyLvPMC2sJUP6",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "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"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2757,
+        "cache_read_input_tokens": 9750,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2757
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTE388uyLvPMC2sJUP6",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "I found two critical problems, three warnings, and two items that are just history. The tool connected to your pg-boss database (v12-era schema 37, which it has been tested against) and read it without changing anything.\n\n## 🔴 Critical\n\n### 1. `demo/corpus-fill`: a retry storm caused by an upstream quota (it has stopped for now)\n- **What happened:** 140 failures in under 3 minutes (15:38–15:41 UTC today), peaking at 50 per minute.\n- **Main error:** 128 of them (91%) are `HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)`. This is one fault repeated many times: each retry used up more of the quota.\n- **Second error:** The last 12 failures are `TypeError: Cannot read properties of undefined (reading \"tracks\")`. These jobs used all their retries (2/2). My guess, which I haven't confirmed, is that the handler reads `.tracks` from a response without checking it succeeded, so a rate-limited or error response crashes it. Even if that's wrong, it's a real code bug.\n- **Urgency:** No failures for about 2 hours, but it will happen again the next time the quota runs out.\n- **What to do:**\n  - **Don't bulk-retry these jobs** until the quota has reset. Doing so would just start a second storm.\n  - Find out when the api.example.com quota resets, and resume after that.\n  - Add a cooldown in the client: after N 429s in a row, stop calling for a while instead of letting every job retry.\n  - Fix the `.tracks` access so it checks the response first.\n\n### 2. `demo/image-resize`: 3 jobs left behind by a dead worker\n- **What's wrong:** 3 jobs have been `active` for about 4–4.3 hours, and none has sent a heartbeat for about 3 hours. Each job's expiry is 900s (15 minutes).\n- **Evidence:** In job `4b1be32c…`, `retryCount` is 0 of 2 and `output` is null. The worker that took these jobs almost certainly died (OOM, killed, or its container was replaced).\n- **The more worrying part:** These jobs are about 4 hours past their 15-minute expiry. pg-boss's maintenance should have put them back in the queue (or failed them) long ago, so maintenance may not be running. If so, every queue will build up jobs like these. Cron itself is working, because `demo/cleanup` fires every hour, so check maintenance specifically: is `supervise` turned off, or is it only enabled in a process that isn't running?\n- **What to do:**\n  1. Check whether any worker is consuming `demo/image-resize`.\n  2. Check that maintenance is running.\n  3. Once maintenance is fixed, let it reclaim the jobs. Only fail the rows by hand if you're sure no worker holds them; otherwise the job could run twice.\n\n## 🟠 Warnings\n\n### 3. `demo/nightly-report` has missed its runs\n- **What's wrong:** The schedule is `0 3 * * *` (America/New_York), but the last job was created on **Dec 7**. That means the Dec 8, 9 and 10 runs were all missed, not just the \"10h late\" the summary reports. That Dec 7 job was also created at 17:38 UTC rather than 08:00, so it may have been added by hand.\n- **Why it's specific to this report:** The schedule still exists in pg-boss, and cron is firing other jobs. So check the process that should run this schedule: is it still registering it at startup?\n- **What to do:** After that, add one run by hand to confirm the handler still works.\n\n### 4. `demo/album-sync` jobs are being killed at their time limit\n- **What's wrong:** All 9 recent failures ran for 58–60s, right at the queue's 60s expiry. The handler isn't erroring on its own; pg-boss is cutting it off.\n- **What to do:**\n  - Give the handler its own time budget below 60s so it stops cleanly and keeps what it has done.\n  - Process the oldest items first, so cut-off runs still work through the whole backlog over time.\n  - Or raise `expire_seconds` if the work really needs more than 60s.\n\n### 5. `demo/cleanup` runs twice every hour\n- **What's wrong:** Every hourly run from 13:00 to 17:00 produced 2 jobs instead of 1. This usually means the schedule or worker is being registered twice in one process. Hot reload or instrumentation hooks calling your startup code twice are the usual causes.\n- **What to do:** Make registration safe to call more than once (skip it if it already happened), and make sure the cleanup handler is safe to run twice, because it already has been.\n\n## ℹ️ Not broken\n\n- **`demo/webhooks` has 40 failed rows:** None of them failed in the last 24 hours. They're old history kept for the queue's 14-day retention period. Ignore them unless your alerting counts failed rows with no time limit (in which case, limit it by when the job finished).\n- **`demo/legacy-export`:** No jobs for at least 14 days and no schedule. That's fine if it only runs on demand. If work should be arriving, check whatever enqueues it rather than the worker.\n\n## Suggested order\n1. **Maintenance:** Find out why it isn't reclaiming expired jobs (#2), since that could affect every queue.\n2. **Corpus-fill (#1):** Hold off on retries until the quota resets, then add the 429 cooldown and the `.tracks` fix.\n3. **Nightly report (#3):** Get it running again; three daily reports have already been missed.\n4. **Cleanup (#5), then album-sync (#4).**"
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 2757,
+        "cache_read_input_tokens": 9750,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 2757
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 6,
+    "result": "I found two critical problems, three warnings, and two items that are just history. The tool connected to your pg-boss database (v12-era schema 37, which it has been tested against) and read it without changing anything.\n\n## 🔴 Critical\n\n### 1. `demo/corpus-fill`: a retry storm caused by an upstream quota (it has stopped for now)\n- **What happened:** 140 failures in under 3 minutes (15:38–15:41 UTC today), peaking at 50 per minute.\n- **Main error:** 128 of them (91%) are `HTTP 429 Too Many Requests from api.example.com (daily quota exceeded)`. This is one fault repeated many times: each retry used up more of the quota.\n- **Second error:** The last 12 failures are `TypeError: Cannot read properties of undefined (reading \"tracks\")`. These jobs used all their retries (2/2). My guess, which I haven't confirmed, is that the handler reads `.tracks` from a response without checking it succeeded, so a rate-limited or error response crashes it. Even if that's wrong, it's a real code bug.\n- **Urgency:** No failures for about 2 hours, but it will happen again the next time the quota runs out.\n- **What to do:**\n  - **Don't bulk-retry these jobs** until the quota has reset. Doing so would just start a second storm.\n  - Find out when the api.example.com quota resets, and resume after that.\n  - Add a cooldown in the client: after N 429s in a row, stop calling for a while instead of letting every job retry.\n  - Fix the `.tracks` access so it checks the response first.\n\n### 2. `demo/image-resize`: 3 jobs left behind by a dead worker\n- **What's wrong:** 3 jobs have been `active` for about 4–4.3 hours, and none has sent a heartbeat for about 3 hours. Each job's expiry is 900s (15 minutes).\n- **Evidence:** In job `4b1be32c…`, `retryCount` is 0 of 2 and `output` is null. The worker that took these jobs almost certainly died (OOM, killed, or its container was replaced).\n- **The more worrying part:** These jobs are about 4 hours past their 15-minute expiry. pg-boss's maintenance should have put them back in the queue (or failed them) long ago, so maintenance may not be running. If so, every queue will build up jobs like these. Cron itself is working, because `demo/cleanup` fires every hour, so check maintenance specifically: is `supervise` turned off, or is it only enabled in a process that isn't running?\n- **What to do:**\n  1. Check whether any worker is consuming `demo/image-resize`.\n  2. Check that maintenance is running.\n  3. Once maintenance is fixed, let it reclaim the jobs. Only fail the rows by hand if you're sure no worker holds them; otherwise the job could run twice.\n\n## 🟠 Warnings\n\n### 3. `demo/nightly-report` has missed its runs\n- **What's wrong:** The schedule is `0 3 * * *` (America/New_York), but the last job was created on **Dec 7**. That means the Dec 8, 9 and 10 runs were all missed, not just the \"10h late\" the summary reports. That Dec 7 job was also created at 17:38 UTC rather than 08:00, so it may have been added by hand.\n- **Why it's specific to this report:** The schedule still exists in pg-boss, and cron is firing other jobs. So check the process that should run this schedule: is it still registering it at startup?\n- **What to do:** After that, add one run by hand to confirm the handler still works.\n\n### 4. `demo/album-sync` jobs are being killed at their time limit\n- **What's wrong:** All 9 recent failures ran for 58–60s, right at the queue's 60s expiry. The handler isn't erroring on its own; pg-boss is cutting it off.\n- **What to do:**\n  - Give the handler its own time budget below 60s so it stops cleanly and keeps what it has done.\n  - Process the oldest items first, so cut-off runs still work through the whole backlog over time.\n  - Or raise `expire_seconds` if the work really needs more than 60s.\n\n### 5. `demo/cleanup` runs twice every hour\n- **What's wrong:** Every hourly run from 13:00 to 17:00 produced 2 jobs instead of 1. This usually means the schedule or worker is being registered twice in one process. Hot reload or instrumentation hooks calling your startup code twice are the usual causes.\n- **What to do:** Make registration safe to call more than once (skip it if it already happened), and make sure the cleanup handler is safe to run twice, because it already has been.\n\n## ℹ️ Not broken\n\n- **`demo/webhooks` has 40 failed rows:** None of them failed in the last 24 hours. They're old history kept for the queue's 14-day retention period. Ignore them unless your alerting counts failed rows with no time limit (in which case, limit it by when the job finished).\n- **`demo/legacy-export`:** No jobs for at least 14 days and no schedule. That's fine if it only runs on demand. If work should be arriving, check whatever enqueues it rather than the worker.\n\n## Suggested order\n1. **Maintenance:** Find out why it isn't reclaiming expired jobs (#2), since that could affect every queue.\n2. **Corpus-fill (#1):** Hold off on retries until the quota resets, then add the 429 cooldown and the `.tracks` fix.\n3. **Nightly report (#3):** Get it running again; three daily reports have already been missed.\n4. **Cleanup (#5), then album-sync (#4).**",
+    "stop_reason": "end_turn",
+    "terminal_reason": "completed",
+    "duration_ms": 28598,
+    "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 9808,
+      "cache_read_input_tokens": 15936,
+      "output_tokens": 2756,
+      "output_tokens_details": {
+        "thinking_tokens": 593
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 9808,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 2339,
+          "cache_read_input_tokens": 9750,
+          "cache_creation_input_tokens": 2757,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 2757
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 6,
+        "outputTokens": 2756,
+        "cacheReadInputTokens": 15936,
+        "cacheCreationInputTokens": 9808,
+        "webSearchRequests": 0,
+        "costUSD": 0.1367952,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 593,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": []
+  }
+]

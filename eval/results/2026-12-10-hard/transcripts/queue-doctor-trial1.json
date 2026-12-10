@@ -1,0 +1,372 @@
+[
+  {
+    "type": "system",
+    "subtype": "init",
+    "model": "claude-opus-5-5",
+    "tools": [
+      "mcp__queue-doctor__diagnose",
+      "mcp__queue-doctor__failed_jobs",
+      "mcp__queue-doctor__job_detail",
+      "mcp__queue-doctor__missed_schedules",
+      "mcp__queue-doctor__queue_overview",
+      "mcp__queue-doctor__schedule_status",
+      "mcp__queue-doctor__server_info",
+      "mcp__queue-doctor__stuck_jobs"
+    ],
+    "mcp_servers": [
+      {
+        "name": "queue-doctor",
+        "status": "connected",
+        "source": "dynamic"
+      }
+    ],
+    "claude_code_version": "2.1.303"
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTMMKU21P3AhwExjNQX",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01VZxF3NPrVgoXB1DtfzN85i",
+          "name": "mcp__queue-doctor__diagnose",
+          "input": {},
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 784,
+        "cache_read_input_tokens": 2699,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 784
+        },
+        "output_tokens": 29,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01VZxF3NPrVgoXB1DtfzN85i",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"now\": \"2026-12-10T17:40:12.916Z\",\n  \"windowHours\": 24,\n  \"summary\": {\n    \"critical\": 1,\n    \"warning\": 4,\n    \"info\": 2,\n    \"healthy\": false,\n    \"headline\": \"1 critical, 4 warning, 2 info. Most urgent: 6 stuck job(s) in app/video-transcode, oldest active 5h.\"\n  },\n  \"logs\": {\n    \"provider\": \"none\",\n    \"configured\": false,\n    \"ok\": false,\n    \"error\": null\n  },\n  \"schema\": {\n    \"dialect\": \"pgboss-v11plus\",\n    \"schemaVersion\": 37,\n    \"versionVerified\": true,\n    \"limitations\": []\n  },\n  \"findings\": [\n    {\n      \"rule\": \"stuck-jobs\",\n      \"severity\": \"critical\",\n      \"title\": \"6 stuck job(s) in app/video-transcode, oldest active 5h\",\n      \"queue\": \"app/video-transcode\",\n      \"explanation\": \"1 job(s) in app/video-transcode have a worker that stopped sending heartbeats — the process holding them is almost certainly gone (killed without a graceful shutdown, OOM, or a container replaced mid-job). The rows will stay active until pg-boss maintenance reclaims them at expiry.\",\n      \"evidence\": {\n        \"stuckCount\": 6,\n        \"heartbeatAbandoned\": 1,\n        \"pastExpiry\": 0,\n        \"oldestActiveSeconds\": 18001,\n        \"samples\": [\n          {\n            \"id\": \"0169f262-14ce-484e-9794-41aaf0867352\",\n            \"activeSeconds\": 18001,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 51\n          },\n          {\n            \"id\": \"047e68af-7a8d-4f5b-9830-f6ca658fb1b9\",\n            \"activeSeconds\": 14401,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 7201\n          },\n          {\n            \"id\": \"9067e6b1-5e5e-4c97-8fa7-0f7dba12dc2d\",\n            \"activeSeconds\": 14401,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 44\n          },\n          {\n            \"id\": \"420f7083-addc-403e-8000-2c8415c515cd\",\n            \"activeSeconds\": 10801,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 37\n          },\n          {\n            \"id\": \"8eb2d7ea-bf45-4a45-b09a-1e5c5dca30da\",\n            \"activeSeconds\": 9001,\n            \"expireSeconds\": 28800,\n            \"heartbeatAgeSeconds\": 30\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm whether a worker process is actually alive and consuming this queue. If one is, the jobs are slow rather than stuck and nothing needs doing.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check that pg-boss maintenance is running — it is what reclaims expired active jobs, and if it has stopped, every queue will accumulate them.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the worker is confirmed dead, let maintenance reclaim the jobs at expiry rather than intervening.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Only if the jobs must clear immediately and you are certain no worker still holds them, fail the rows by hand. Doing this while a worker is alive gives you two runs of the same job.\",\n          \"safety\": \"dangerous\",\n          \"command\": \"-- verify no live worker first\\nSELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name = 'app/video-transcode' AND state = 'active';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"duplicate-registration\",\n      \"severity\": \"warning\",\n      \"title\": \"app/invoice-pdf was enqueued more than once for 3 scheduled tick(s)\",\n      \"queue\": \"app/invoice-pdf\",\n      \"explanation\": \"app/invoice-pdf is a scheduled queue, so each tick should produce exactly one job — but 3 tick(s) produced more, up to 2 at once. That is the signature of the same schedule or worker being registered twice in one process, which doubles every run: double the upstream calls, double the cost, and any non-idempotent handler doing its work twice.\",\n      \"evidence\": {\n        \"duplicatedTicks\": 3,\n        \"worstTickCount\": 2,\n        \"samples\": [\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T17:30:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T17:00:00.000Z\",\n            \"count\": 2\n          },\n          {\n            \"queue\": \"app/invoice-pdf\",\n            \"firedAt\": \"2026-12-10T16:30:00.000Z\",\n            \"count\": 2\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Make job registration idempotent — guard it so a second call against the same instance is suppressed rather than adding another consumer.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check whether your framework invokes the registration entry point more than once per process (hot reload and instrumentation hooks are the usual culprits).\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Confirm handlers are idempotent, since some runs have already happened twice.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"stuck-jobs\",\n      \"severity\": \"warning\",\n      \"title\": \"4 stuck job(s) in app/ml-training, oldest active 6h\",\n      \"queue\": \"app/ml-training\",\n      \"explanation\": \"4 job(s) in app/ml-training have been active for over 2h. They may simply be slow; without heartbeat data this cannot be told apart from an abandoned worker.\",\n      \"evidence\": {\n        \"stuckCount\": 4,\n        \"heartbeatAbandoned\": 0,\n        \"pastExpiry\": 0,\n        \"oldestActiveSeconds\": 21601,\n        \"samples\": [\n          {\n            \"id\": \"c30faabe-5beb-45a9-b396-6ea3339b982f\",\n            \"activeSeconds\": 21601,\n            \"expireSeconds\": 43200,\n            \"heartbeatAgeSeconds\": 41\n          },\n          {\n            \"id\": \"9554abdb-33cf-49d4-8636-3184f5be28cb\",\n            \"activeSeconds\": 18001,\n            \"expireSeconds\": 43200,\n            \"heartbeatAgeSeconds\": 31\n          },\n          {\n            \"id\": \"657c9b98-8fa3-43d5-bcbe-16b0bf809049\",\n            \"activeSeconds\": 14401,\n            \"expireSeconds\": 43200,\n            \"heartbeatAgeSeconds\": 21\n          },\n          {\n            \"id\": \"297e9e06-7e27-4fe8-b57d-510b265e0ce0\",\n            \"activeSeconds\": 10801,\n            \"expireSeconds\": 43200,\n            \"heartbeatAgeSeconds\": 11\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm whether a worker process is actually alive and consuming this queue. If one is, the jobs are slow rather than stuck and nothing needs doing.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check that pg-boss maintenance is running — it is what reclaims expired active jobs, and if it has stopped, every queue will accumulate them.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the worker is confirmed dead, let maintenance reclaim the jobs at expiry rather than intervening.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Only if the jobs must clear immediately and you are certain no worker still holds them, fail the rows by hand. Doing this while a worker is alive gives you two runs of the same job.\",\n          \"safety\": \"dangerous\",\n          \"command\": \"-- verify no live worker first\\nSELECT id, started_on, heartbeat_on FROM pgboss.job WHERE name = 'app/ml-training' AND state = 'active';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retry-storm\",\n      \"severity\": \"warning\",\n      \"title\": \"45 failures in app/payment-webhooks, 80% one error\",\n      \"queue\": \"app/payment-webhooks\",\n      \"explanation\": \"app/payment-webhooks failed 45 times over 6m, peaking at 8 failures in a single minute. 80% share one error, which looks like transient network or transport failures. This is one fault reproduced many times, not many separate faults — so the fix belongs at the source, and retrying the jobs individually will simply reproduce it again.\",\n      \"evidence\": {\n        \"totalFailures\": 45,\n        \"dominantError\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\",\n        \"dominantCount\": 36,\n        \"dominantSharePct\": 80,\n        \"classifiedAs\": \"transient_transport\",\n        \"peakFailuresPerMinute\": 8,\n        \"spanSeconds\": 352,\n        \"firstFailureAt\": \"2026-12-10T15:30:41.465Z\",\n        \"lastFailureAt\": \"2026-12-10T15:36:33.465Z\",\n        \"otherErrors\": [\n          {\n            \"message\": \"HTTP 400 invalid signature\",\n            \"count\": 5\n          },\n          {\n            \"message\": \"TypeError: Cannot read properties of null (reading 'amount')\",\n            \"count\": 4\n          }\n        ],\n        \"busiestMinutes\": [\n          {\n            \"bucketStart\": \"2026-12-10T15:32:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:34:00.000Z\",\n            \"count\": 8\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:31:00.000Z\",\n            \"count\": 7\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:33:00.000Z\",\n            \"count\": 7\n          },\n          {\n            \"bucketStart\": \"2026-12-10T15:35:00.000Z\",\n            \"count\": 7\n          }\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Add a bounded retry on a fresh connection inside the client. Keep-alive sockets reset under sustained load, and one in-client retry usually clears it without involving the queue at all.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Check the upstream for a genuine outage before assuming the fault is local.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Once the upstream is healthy, retrying these jobs is usually safe.\",\n          \"safety\": \"caution\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"expiry-overrun\",\n      \"severity\": \"warning\",\n      \"title\": \"18 jobs in app/search-index are being killed at their 300s expiry\",\n      \"queue\": \"app/search-index\",\n      \"explanation\": \"18 of 30 recent failures in app/search-index ran to within 95% of the queue's 300s expiry before failing. Jobs that fail on their own fail at varied durations; a cluster at the limit means pg-boss is reclaiming them mid-flight. The handler is not broken — it is being cut off, so the error it reports is a symptom and retrying it changes nothing.\",\n      \"evidence\": {\n        \"expireSeconds\": 300,\n        \"jobsAtExpiry\": 18,\n        \"totalRecentFailures\": 30,\n        \"durationsSeconds\": [\n          286,\n          287,\n          288,\n          289,\n          290,\n          291,\n          292,\n          293,\n          294,\n          295\n        ],\n        \"sampleJobIds\": [\n          \"d193de19-503b-43bf-9453-a2394952b55a\",\n          \"21c859c4-a888-466b-9032-c8a770a0f546\",\n          \"810d7636-6383-4057-860c-a023f8041f9b\",\n          \"9a981e83-6772-4089-ab1a-a038ca82a2f3\",\n          \"1892bc8b-c8ed-4527-a700-5a90806aefcc\"\n        ]\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Give the handler an internal wall-clock budget shorter than the expiry, so it stops cleanly with partial progress instead of being killed mid-write.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Process work stalest-first, so a truncated run still cycles the whole backlog over successive runs rather than re-doing the same head every time.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"Raise the queue's expiry above the real runtime if the work genuinely needs longer than 300s.\",\n          \"safety\": \"caution\",\n          \"command\": \"-- inspect current settings\\nSELECT name, expire_seconds, retention_seconds FROM pgboss.queue WHERE name = 'app/search-index';\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"dead-queue\",\n      \"severity\": \"info\",\n      \"title\": \"app/export-v1 has been registered for 60d and has had no jobs for at least 14d\",\n      \"queue\": \"app/export-v1\",\n      \"explanation\": \"app/export-v1 was registered 60d ago and currently holds no rows in any state. It has no schedule, so nothing enqueues it automatically. That is expected for a queue driven on demand and idle right now — but it also looks exactly like a producer that stopped, or a handler whose registration was dropped in a refactor. Finished rows are deleted after 14d, so an empty table only proves the queue has been idle that long — not that it has never run.\",\n      \"evidence\": {\n        \"registeredAt\": \"2026-10-11T17:40:11.545Z\",\n        \"ageSeconds\": 5184001,\n        \"totalRows\": 0,\n        \"retentionSeconds\": 1209600,\n        \"idleAtLeastSeconds\": 1209600\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Confirm this queue is still meant to be in use. If it is on-demand and simply idle, nothing is wrong.\",\n          \"safety\": \"safe\"\n        },\n        {\n          \"action\": \"If work should be arriving, check the producer rather than the worker — there is nothing here for a worker to have failed at.\",\n          \"safety\": \"safe\"\n        }\n      ]\n    },\n    {\n      \"rule\": \"retention-window\",\n      \"severity\": \"info\",\n      \"title\": \"app/sms-notify holds 240 failed rows older than the window\",\n      \"queue\": \"app/sms-notify\",\n      \"explanation\": \"app/sms-notify has 240 rows in the failed state, but only 0 of them failed within the last 1d. The rest are retained history, not current breakage — pg-boss keeps terminal rows for the queue's retention period (14d) before deleting them. Counting failed rows without a time bound reports failures from bugs that were fixed days ago.\",\n      \"evidence\": {\n        \"failedAllTime\": 240,\n        \"failedInWindow\": 0,\n        \"staleFailedRows\": 240,\n        \"windowSeconds\": 86400,\n        \"retentionSeconds\": 1209600\n      },\n      \"recovery\": [\n        {\n          \"action\": \"Bound any failed-job count on when the job finished, not on the row merely existing. This is the difference between \\\"did something break last night\\\" and \\\"has anything ever broken\\\".\",\n          \"safety\": \"safe\"\n        }\n      ]\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTMQzyFEbLZ5K4TLoYC",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQSqwkKEAgUGAI4AUIIdGhpbmtpbmcSDNx/hjnNAly+AAbivRoMq0OBPy1PShXc+WIIIjCqGIOL4Ml5FzFk+Ot+p+BPGpfuNw97OW0qZ+9oMfWKivSU4LuMiwtwemiNssjFKPYqyAh6+GF4tINTP3AzGm3p6yO5wsBupWRONbUAPwLdTjiqM5H7GPe6goYeljkk0yui80WYx2uMT4pVanCK+dhJyQgsOdZvfQ8AtNR50E8Kmg+/UsN717vHsqzW9dWf7GbnvmtJKixKXlXaBNkZkCwe5Ivp1yn1wwTxTopPSFclaGWw3CFMSVBCXRIGxztKqU2VnQLI8bsPN0jTe5UmILgotHV668eUcWEu/f+zAQo3vOhD8MTni1q+F9k1b7KTQOIKwFU/jlU5L38Iq2xEzJNWOtp3lyG3qhsGV5vPsfL1vMoe3NNYNdOrFMDLIZM+r6E+NUcJ/IQPGy0QYGSgl8j9mBcppW7zQ9TJcmZ5xWUa1r58be6++5FYU86lKPKr8p+sSu6ZkexWrsxFvMkV4EVTZgw0WeKQYwXTJbAgjGnA4nF+M+10/zR80jiA8bE29JC7RdIjBaUqHLffEPWmD4wLsJEFkhq3A00bKuTYcTZovGggDEuu+q5dLSOYFHNPNy+VwETtqGgz37kpElafHOCYj6n6TnwamU6xIwjSjFVzsE+vMVEH4X0DTrTIRMdXJUca7sGdMactkxalmPSBzNEh8LawpVyAFaSHUm830pYuwzX3UVb4TmWHzzVTRKvBlOX+U+kHzbIAYMPCwVfCd3Z6qcPgWmEOEiJ7MzbRMbPvwpwjnhrQ0e17Kd6IpktglOFVKHf1WV5LMWrzNV9ITFl7VC5WNAEyxF/TiT8aBqekyYih1L428E+ji0mDlWv9IkbyAJ8sBobdcbA0GjOGXkdvwKy+hkFs+WKPb2rbYj6eXVZuuizzSfhEK4sQNrCD0w7D52U7yd7SjbP4JgpExF4Sl0qO6ZDeXWo71gvtL8+tMEnnvjxsLOj2gMe5b/vsCqmwEFgygRKG4GSSGYOVICHobsULBoqmf5/sNMzsffhCQbc4E9kYl5KrbRSvaHXSzsexrNCA76+QMn06O10YbhP4Jgt8gHFT8ApWpH9u2C65ljOmSxLcixhQOKaOAqowwOiYY0s3igZulVd6nsmRX+myge+4wHUklOPqTXgKuvqpOjBrmr25J2Kzr9RNiViSQhUm8VnXYUyKRyPgTQ1g+1IonZv6D/Gz/Ixwk5Nw+35sq7N7UkH9lM9luQK6fe9qxq+sxwEMth7EqXloclK+BFj5QKoERGByHpZANcVmza3KIWcubVShTl1pH8AQkSUDQG5UXmrHBWV0g9PLr48GMl6cTovtOYL6fv7Pnw1+x0gkv/xNI4466QgWfR0m4g8M7YJDxd+wc+Nt8OKuGNuuEItK/KH/oLEppCJAVjoblZEd9zizglPKPZU4iPxEwKuyFVHA6f3ybxDMERllNNJ/hM/y7zBrbVSEtHzSIOi1Z6kUMcvU7H+RjYa8/DQukonPK3WZgzzH4PrOxw/CCe+PJqnIZTRP/J1wEPH65fo9p40UzIQU6coXMlqEbRe5GAE="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 5295,
+        "cache_read_input_tokens": 3483,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5295
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTMQzyFEbLZ5K4TLoYC",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01D2y3sWXK6TSMQP6QVBaSz1",
+          "name": "mcp__queue-doctor__job_detail",
+          "input": {
+            "jobId": "047e68af-7a8d-4f5b-9830-f6ca658fb1b9"
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 5295,
+        "cache_read_input_tokens": 3483,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5295
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01D2y3sWXK6TSMQP6QVBaSz1",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"found\": true,\n  \"job\": {\n    \"id\": \"047e68af-7a8d-4f5b-9830-f6ca658fb1b9\",\n    \"queue\": \"app/video-transcode\",\n    \"state\": \"active\",\n    \"createdAt\": \"2026-12-10T13:39:11.465Z\",\n    \"startedAt\": \"2026-12-10T13:40:11.465Z\",\n    \"completedAt\": null,\n    \"keepUntil\": \"2027-01-09T17:40:11.582Z\",\n    \"startAfter\": \"2026-12-10T17:40:11.582Z\",\n    \"retryCount\": 0,\n    \"retryLimit\": 2,\n    \"expireSeconds\": 28800,\n    \"deadLetter\": null,\n    \"policy\": null,\n    \"durationSeconds\": 14405,\n    \"output\": null,\n    \"data\": null\n  }\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTMQzyFEbLZ5K4TLoYC",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "tool_use",
+          "id": "toolu_01Dy5daEKUSToFNeyEM3VuRF",
+          "name": "mcp__queue-doctor__failed_jobs",
+          "input": {
+            "queue": "app/payment-webhooks",
+            "limit": 10
+          },
+          "caller": {
+            "type": "direct"
+          }
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 5295,
+        "cache_read_input_tokens": 3483,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 5295
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "user",
+    "message": {
+      "role": "user",
+      "content": [
+        {
+          "tool_use_id": "toolu_01Dy5daEKUSToFNeyEM3VuRF",
+          "type": "tool_result",
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"windowHours\": 24,\n  \"queue\": \"app/payment-webhooks\",\n  \"returned\": 10,\n  \"jobs\": [\n    {\n      \"id\": \"d0288f50-5743-4798-8453-d789f87a6d49\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:36:02.465Z\",\n      \"startedAt\": \"2026-12-10T15:36:03.465Z\",\n      \"failedAt\": \"2026-12-10T15:36:33.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"b12f5102-73fc-4e33-8ef7-17ba5b5eebbc\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:54.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:55.465Z\",\n      \"failedAt\": \"2026-12-10T15:36:25.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"abd6ac59-8d2a-4ac0-8103-f36b68bd81b6\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:46.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:47.465Z\",\n      \"failedAt\": \"2026-12-10T15:36:17.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"6489f4da-a568-46a9-a6d6-b67eee9959b5\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:38.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:39.465Z\",\n      \"failedAt\": \"2026-12-10T15:36:09.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"TypeError: Cannot read properties of null (reading 'amount')\"\n    },\n    {\n      \"id\": \"a03fee60-a587-4a1f-b321-db34fd1e4d72\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:30.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:31.465Z\",\n      \"failedAt\": \"2026-12-10T15:36:01.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"91cae461-b82e-413b-b44f-3effe83c92de\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:22.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:23.465Z\",\n      \"failedAt\": \"2026-12-10T15:35:53.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"3ae9972c-e038-43a5-a87f-f5c0b1c1106c\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:14.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:15.465Z\",\n      \"failedAt\": \"2026-12-10T15:35:45.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"89c1b2de-11bb-4027-809c-d9be12e2b33e\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:35:06.465Z\",\n      \"startedAt\": \"2026-12-10T15:35:07.465Z\",\n      \"failedAt\": \"2026-12-10T15:35:37.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"87d02f8e-328c-4870-8cb7-e294eb9bbfe4\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:34:58.465Z\",\n      \"startedAt\": \"2026-12-10T15:34:59.465Z\",\n      \"failedAt\": \"2026-12-10T15:35:29.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"HTTP 400 invalid signature\"\n    },\n    {\n      \"id\": \"b535ef7b-3ebc-4ca0-9f66-71303c6a1dd0\",\n      \"queue\": \"app/payment-webhooks\",\n      \"createdAt\": \"2026-12-10T15:34:50.465Z\",\n      \"startedAt\": \"2026-12-10T15:34:51.465Z\",\n      \"failedAt\": \"2026-12-10T15:35:21.465Z\",\n      \"retryCount\": 2,\n      \"retryLimit\": 2,\n      \"durationSeconds\": 30,\n      \"errorMessage\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\"\n    }\n  ],\n  \"breakdown\": [\n    {\n      \"queue\": \"app/payment-webhooks\",\n      \"total\": 45,\n      \"topErrors\": [\n        {\n          \"message\": \"ETIMEDOUT connecting to ledger-proxy.internal:8443\",\n          \"count\": 36\n        },\n        {\n          \"message\": \"HTTP 400 invalid signature\",\n          \"count\": 5\n        },\n        {\n          \"message\": \"TypeError: Cannot read properties of null (reading 'amount')\",\n          \"count\": 4\n        }\n      ],\n      \"buckets\": [\n        {\n          \"bucketStart\": \"2026-12-10T15:30:00.000Z\",\n          \"count\": 3\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:31:00.000Z\",\n          \"count\": 7\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:32:00.000Z\",\n          \"count\": 8\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:33:00.000Z\",\n          \"count\": 7\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:34:00.000Z\",\n          \"count\": 8\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:35:00.000Z\",\n          \"count\": 7\n        },\n        {\n          \"bucketStart\": \"2026-12-10T15:36:00.000Z\",\n          \"count\": 5\n        }\n      ],\n      \"firstAt\": \"2026-12-10T15:30:41.465Z\",\n      \"lastAt\": \"2026-12-10T15:36:33.465Z\"\n    }\n  ]\n}"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTMidsKmkRdWAbhop5g",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "",
+          "signature": "CAQS/AoKEAgUGAI4AUIIdGhpbmtpbmcSDLHedg2NLgnLaOf7pRoMbMJ3osAFN/fEGUuaIjDq/m8RgYj1y8rfTLKqpnSAeD5p3jhRGNxlqX83bCXwhtytiBapGnd+jo/wEOe0fvsqmQo90Z0MlnN5zCOBPC7LRSadWpLtPPd94iYwbFo8BASyITsM1DA2qiEeFCg92v7Euu2JdArp8V9M04glopY3Ucnn64cB5k2oFnwneBnY58KwfnnFeJMegCFUcrjLHbAlbXCQL/Uf8kqYcJS9T3VMJoOAqLB5BoxxPTCdicSF7dI0KRsglv4Qa9b+MhPUlF5axY7HFiXK6leRZXx5Vl7u3oF8QYq4cJ8S752skoC96nZ2mD2ZiUXkOjSJ0z4/HhALC+yx44YeEm/by7xw+8Fh8HAvboY4sdeYCt9nm/kxvlYfD8r49N13QaefN1NaYCuJbpTQu+TezYGzzFXjG5v6OL4bljDoVge2jIZfG38daIJW95AjJ7sMhhb2c7Mkvd/zL+kwl9dUVWpICOQBzzMkkYzZ2ycvgScFPHt2pihyLgqc/sm7AebkyU3PkkK8h5Hw6gToxpTKj87tsmixtezmMKeqL+uF9mvshTI0JlUiGCGS07HMHAts/Y0aPrCwEv7BHHswuYhzpkxWXlgvvsSRlc5jdjlNH2zjaH6AZuY1Jy6L59YiuJf+2PURQ6jYrkiSNWBUMIqxfoPMKBfNHVtpvjLMEi/blxTijK0Zz32lIzeu97r+nF3rucs1p2VybaFOyL9U/vp+HAVAFNke6z2i3ctcdUsck77jWpIkqqfq8J4npMNp1xq49hQMl3riJmrK8kwgFOXt9am73QOfURr33v3jR0zfK6qRzkfJy4cArj0QKX2vKXILQBbw5ewEttVeY3BQ9v+ctVZe3Tlj2KigWDf3y1QkYPwaQMIC0vKSbaH72MB+TWvaVEdamkAkTk/e+6O8RdudlHhCEhKLRW/h3ADet/fHN5mt7mFcjWqqhTbR9OwzPnXUzLHY9GmxRHIx6JQokr7EB7n1+8ejQDQmuXEf+1WaFAU3W2TF9Y/Hyv09teggILXmfLANM3UWAtzz2HR9AYv7TLOWdXoYkWMNOuuFC0SxVt1TIsUlHNWCQX0/oarXJwRK/8+g1ElGmV0MwIHopLJcyo6Ef76CFuYmSFaMi1FhiThl5V5ph3tWSqK0td2d6g3sF5dO+BuiFMvTsPcvOBKFdfqCsB2V5ekwDJXtAB/nLNeplu6oVJQ20Uql7J5gT8W8pLbtfmwQNlqg/HplGk+NQgDKGEHeIsJo222ojaTHOx3Yonrlbk43jkMo1oM3H0Hxcn+7BmzdCAfllefikOxG2twdq1UwoI1KwH5wXDhhvz6A7PMSOswfZOdZzV30gwPOruXhuwJH+61q8rRdSqBDewryqSIMem1sK4s6kSWFYzPoVup73c4Bx/on+fqIgMX36NWJNB/+BAb+boDefXU7mz3xdiYLattBtck10xdRg43iPQ1fDXqG2mJKrtHx3fxZsWHnYtxR82jPRk5JlnU3bgNKtBLbJF8oaH5f3/bPyof8rke0a7kz/TlAakftYSNKumIKBavU80d1dBWsg3gVrcsaoYYPaF9fYSuLs5kAcyOEJpRkn56Dc0gwqVbtLN7e87e3SfNhiuigEygzasCWJtndTT/Wwxh2H8sv5V0sFYSWw67G+6B8w+QF5GLhY8hevDP3555O7JHIJIdX/bV6oE6TT8yoshcrhTf5iQuE7g3Rz+wDhkm+r4wxyCpy821fgYPtoN5wyau+IDS+bXI+KPF/ZAZg2BZ7uv/zzeH7r6rwQRjLo3o4gc4k8nDkeoX6sQsvC+lK2px/kzVSh2A26ak8BqcYAQ=="
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3340,
+        "cache_read_input_tokens": 8778,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3340
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "assistant",
+    "message": {
+      "model": "claude-opus-5-5",
+      "id": "msg_011ChtTMidsKmkRdWAbhop5g",
+      "type": "message",
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Five things need attention, and the one I'd fix first isn't the one the tool ranked \"critical.\" Nothing is down. The most serious problem is that **45 payment webhooks have failed for good**.\n\n## 1. 🔴 Fix first: `app/payment-webhooks` — 45 jobs failed for good\n- **What happened:** 45 failures between 15:30 and 15:36 UTC today, about 2 hours ago. None since then.\n- **How I know they're permanent:** every failed job I looked at had used all its retries (`retryCount 2 / retryLimit 2`). They won't run again unless you re-queue them. If these are payment events, they're missing from your ledger right now.\n- **There are three separate causes, and they need different fixes:**\n  - **36 × `ETIMEDOUT connecting to ledger-proxy.internal:8443`**: a short outage or network problem reaching `ledger-proxy`. Check that it's healthy now, then re-queue these 36. Only do that if your handler won't charge or post twice when a job runs again.\n  - **5 × `HTTP 400 invalid signature`**: retrying won't help. Look for a rotated or wrong signing secret, or for the request body being changed before the signature is checked.\n  - **4 × `TypeError: Cannot read properties of null (reading 'amount')`**: a code bug where the payload or a lookup returned null. Retrying won't fix it either.\n- **Something odd:** every failure I sampled took exactly 30s, including the TypeErrors and 400s, which should fail almost at once. Something else may be timing out at 30s. Worth checking.\n- **Longer term:** add one retry inside the HTTP client for `ledger-proxy`, so a brief network blip doesn't use up the job's retries.\n\n## 2. 🟠 `app/video-transcode` — one job is abandoned (not six)\n- The tool calls this critical with \"6 stuck jobs,\" but 5 of them sent a heartbeat within the last minute. Those are long jobs that are still running.\n- **The real problem is one job, `047e68af-7a8d-4f5b-9830-f6ca658fb1b9`:** it started at 13:40, and its worker stopped sending heartbeats about 2 hours ago. The process was probably killed, ran out of memory, or had its container replaced.\n- The expiry is 8h, so pg-boss won't take the job back until about 21:40 UTC, roughly 4 hours from now. It has retries left (0 of 2 used), so it will run again on its own then.\n- **What to do:** if waiting is fine, do nothing. If it can't wait, first confirm the worker really is dead, then fail the job manually. Don't do this while a worker might still hold it, or the transcode will run twice. Also find out why the worker died, and consider a much shorter expiry so dead jobs come back sooner.\n\n## 3. 🟡 `app/invoice-pdf` — runs twice on every scheduled run\n- The 16:30, 17:00 and 17:30 runs each created 2 jobs instead of 1. The schedule or worker is almost certainly being registered twice in the same process; hot reload or instrumentation hooks are the usual causes.\n- **What to do:** guard the registration so it only happens once. Also check whether customers got duplicate invoices or emails from these three runs.\n\n## 4. 🟡 `app/search-index` — jobs are being cut off at the 300s limit\n- 18 of the last 30 failures ran 286–295s, just under the 300s expiry. pg-boss is stopping them part-way, so the handler isn't actually broken and retrying won't help.\n- **What to do:** give the handler its own time limit below 300s so it stops cleanly and saves its progress. Process the oldest items first. If the work really needs more time, raise the expiry.\n\n## ✅ These look fine\n- **`app/ml-training`:** the tool flags 4 jobs as possibly stuck \"without heartbeat data,\" but its own data shows heartbeats 11–41s old. They're slow jobs that are still running.\n- **`app/sms-notify`:** its 240 failed jobs all happened more than a day ago. pg-boss keeps finished jobs for 14 days, so this is history, not a current problem.\n- **`app/export-v1`:** no jobs for at least 14 days. That's fine if it only runs on demand; if work should be coming in, check whatever adds jobs to it.\n\n**Suggested order:** re-queue the 36 timed-out payment webhooks once `ledger-proxy` is healthy, then fix the signature and null-amount bugs and handle those 9 jobs. Then decide whether the dead transcode job can wait about 4 hours. Fix the double registration and the search-index time limit when you get to them.\n\nAll of this is from read-only checks; I haven't changed anything."
+        }
+      ],
+      "container": null,
+      "stop_reason": null,
+      "stop_sequence": null,
+      "stop_details": null,
+      "usage": {
+        "input_tokens": 2,
+        "cache_creation_input_tokens": 3340,
+        "cache_read_input_tokens": 8778,
+        "cache_creation": {
+          "ephemeral_5m_input_tokens": 0,
+          "ephemeral_1h_input_tokens": 3340
+        },
+        "output_tokens": 8,
+        "service_tier": "standard",
+        "inference_geo": "global",
+        "speed": "standard"
+      },
+      "input_transformations": [],
+      "diagnostics": null,
+      "context_management": null
+    }
+  },
+  {
+    "type": "result",
+    "subtype": "success",
+    "is_error": false,
+    "num_turns": 4,
+    "result": "Five things need attention, and the one I'd fix first isn't the one the tool ranked \"critical.\" Nothing is down. The most serious problem is that **45 payment webhooks have failed for good**.\n\n## 1. 🔴 Fix first: `app/payment-webhooks` — 45 jobs failed for good\n- **What happened:** 45 failures between 15:30 and 15:36 UTC today, about 2 hours ago. None since then.\n- **How I know they're permanent:** every failed job I looked at had used all its retries (`retryCount 2 / retryLimit 2`). They won't run again unless you re-queue them. If these are payment events, they're missing from your ledger right now.\n- **There are three separate causes, and they need different fixes:**\n  - **36 × `ETIMEDOUT connecting to ledger-proxy.internal:8443`**: a short outage or network problem reaching `ledger-proxy`. Check that it's healthy now, then re-queue these 36. Only do that if your handler won't charge or post twice when a job runs again.\n  - **5 × `HTTP 400 invalid signature`**: retrying won't help. Look for a rotated or wrong signing secret, or for the request body being changed before the signature is checked.\n  - **4 × `TypeError: Cannot read properties of null (reading 'amount')`**: a code bug where the payload or a lookup returned null. Retrying won't fix it either.\n- **Something odd:** every failure I sampled took exactly 30s, including the TypeErrors and 400s, which should fail almost at once. Something else may be timing out at 30s. Worth checking.\n- **Longer term:** add one retry inside the HTTP client for `ledger-proxy`, so a brief network blip doesn't use up the job's retries.\n\n## 2. 🟠 `app/video-transcode` — one job is abandoned (not six)\n- The tool calls this critical with \"6 stuck jobs,\" but 5 of them sent a heartbeat within the last minute. Those are long jobs that are still running.\n- **The real problem is one job, `047e68af-7a8d-4f5b-9830-f6ca658fb1b9`:** it started at 13:40, and its worker stopped sending heartbeats about 2 hours ago. The process was probably killed, ran out of memory, or had its container replaced.\n- The expiry is 8h, so pg-boss won't take the job back until about 21:40 UTC, roughly 4 hours from now. It has retries left (0 of 2 used), so it will run again on its own then.\n- **What to do:** if waiting is fine, do nothing. If it can't wait, first confirm the worker really is dead, then fail the job manually. Don't do this while a worker might still hold it, or the transcode will run twice. Also find out why the worker died, and consider a much shorter expiry so dead jobs come back sooner.\n\n## 3. 🟡 `app/invoice-pdf` — runs twice on every scheduled run\n- The 16:30, 17:00 and 17:30 runs each created 2 jobs instead of 1. The schedule or worker is almost certainly being registered twice in the same process; hot reload or instrumentation hooks are the usual causes.\n- **What to do:** guard the registration so it only happens once. Also check whether customers got duplicate invoices or emails from these three runs.\n\n## 4. 🟡 `app/search-index` — jobs are being cut off at the 300s limit\n- 18 of the last 30 failures ran 286–295s, just under the 300s expiry. pg-boss is stopping them part-way, so the handler isn't actually broken and retrying won't help.\n- **What to do:** give the handler its own time limit below 300s so it stops cleanly and saves its progress. Process the oldest items first. If the work really needs more time, raise the expiry.\n\n## ✅ These look fine\n- **`app/ml-training`:** the tool flags 4 jobs as possibly stuck \"without heartbeat data,\" but its own data shows heartbeats 11–41s old. They're slow jobs that are still running.\n- **`app/sms-notify`:** its 240 failed jobs all happened more than a day ago. pg-boss keeps finished jobs for 14 days, so this is history, not a current problem.\n- **`app/export-v1`:** no jobs for at least 14 days. That's fine if it only runs on demand; if work should be coming in, check whatever adds jobs to it.\n\n**Suggested order:** re-queue the 36 timed-out payment webhooks once `ledger-proxy` is healthy, then fix the signature and null-amount bugs and handle those 9 jobs. Then decide whether the dead transcode job can wait about 4 hours. Fix the double registration and the search-index time limit when you get to them.\n\nAll of this is from read-only checks; I haven't changed anything.",
+    "stop_reason": "end_turn",
+    "terminal_reason": "completed",
+    "duration_ms": 25654,
+    "usage": {
+      "input_tokens": 6,
+      "cache_creation_input_tokens": 9419,
+      "cache_read_input_tokens": 14960,
+      "output_tokens": 2352,
+      "output_tokens_details": {
+        "thinking_tokens": 552
+      },
+      "server_tool_use": {
+        "web_search_requests": 0,
+        "web_fetch_requests": 0
+      },
+      "service_tier": "standard",
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 9419,
+        "ephemeral_5m_input_tokens": 0
+      },
+      "inference_geo": "global",
+      "iterations": [
+        {
+          "input_tokens": 2,
+          "output_tokens": 1896,
+          "cache_read_input_tokens": 8778,
+          "cache_creation_input_tokens": 3340,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 3340
+          },
+          "type": "message"
+        }
+      ],
+      "speed": "standard",
+      "fallback_credit": null
+    },
+    "modelUsage": {
+      "claude-opus-5-5": {
+        "inputTokens": 6,
+        "outputTokens": 2352,
+        "cacheReadInputTokens": 14960,
+        "cacheCreationInputTokens": 9419,
+        "webSearchRequests": 0,
+        "costUSD": 0.12540800000000002,
+        "contextWindow": 1000000,
+        "maxOutputTokens": 128000,
+        "thinkingTokens": 552,
+        "canonicalModel": "claude-opus-5-5",
+        "provider": "firstParty",
+        "costBasis": "list"
+      }
+    },
+    "permission_denials": []
+  }
+]

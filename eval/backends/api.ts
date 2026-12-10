@@ -18,7 +18,7 @@ import {
   type ToolCallRecord,
 } from '../agent.js';
 import { connectCondition } from '../conditions.js';
-import { judgeSystemPrompt, judgeUserMessage, parseVerdict, VERDICT_SCHEMA } from '../judge.js';
+import { judgeSystemPrompt, judgeUserMessage, parseVerdict, verdictSchema } from '../judge.js';
 import { emptyUsage, type Usage } from '../usage.js';
 
 function addUsage(total: Usage, usage: Anthropic.Usage): void {
@@ -140,7 +140,7 @@ export function apiBackend(): Backend {
         max_tokens: 16_000,
         output_config: {
           effort: EFFORT,
-          format: { type: 'json_schema', schema: VERDICT_SCHEMA as unknown as Record<string, unknown> },
+          format: { type: 'json_schema', schema: verdictSchema() as unknown as Record<string, unknown> },
         },
         system: judgeSystemPrompt(),
         messages: [{ role: 'user', content: judgeUserMessage(answer) }],

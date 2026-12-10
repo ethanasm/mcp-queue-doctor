@@ -1,11 +1,16 @@
 /**
- * The answer key: what `examples/demo/chaos.mjs` plants, queue by queue.
+ * The answer keys, one per scenario. The default scenario's key is below: what
+ * `examples/demo/chaos.mjs` plants, queue by queue. The hard scenario's is in
+ * `hard-key.ts`. `useScenario` picks the one the rest of the eval reads.
+ *
  *
  * Taken from the demo README's table and the scenario comments in chaos.mjs.
  * Severities the README does not state come from the rule that should fire
  * (`src/diagnose/rules.ts`), which makes the severity check partly circular
  * for the queue-doctor condition. The write-up says so.
  */
+
+import { HARD_ENVIRONMENT, HARD_KEY } from './hard-key.js';
 
 export const CAUSES = [
   'retry-storm',
@@ -51,9 +56,21 @@ export interface ControlQueue {
   readonly scenario: string;
 }
 
-export type KeyEntry = PlantedQueue | ControlQueue;
+/**
+ * A queue that looks broken and is working as intended. Unlike a control,
+ * noticing it is fine ("long-running but heartbeating, nothing to do"); a false
+ * alarm is calling it a problem (warning or critical) or giving it a cause the
+ * ground truth does not support.
+ */
+export interface DecoyQueue {
+  readonly queue: string;
+  readonly kind: 'decoy';
+  readonly scenario: string;
+}
 
-export const ANSWER_KEY: readonly KeyEntry[] = [
+export type KeyEntry = PlantedQueue | ControlQueue | DecoyQueue;
+
+export const DEFAULT_KEY: readonly KeyEntry[] = [
   {
     queue: 'demo/corpus-fill',
     kind: 'planted',
@@ -117,10 +134,7 @@ export const ANSWER_KEY: readonly KeyEntry[] = [
     scenario: 'Hourly cron enqueued twice per tick for 5 ticks: the schedule is registered twice.',
     cause: 'duplicate-registration',
     severities: ['warning'],
-    // The fixture spaces ticks an hour apart from "now" rather than on the
-    // hour, so a real :00 cron tick can look missed. That is a true reading of
-    // the data the demo writes, not a planted pathology.
-    acceptableSecondary: ['missed-schedule'],
+    acceptableSecondary: [],
     safeRecovery:
       'Find and remove the duplicate registration (schedule called twice, two scheduler processes, hot ' +
       'reload), make registration idempotent, use a singleton key, confirm the handler is idempotent.',
@@ -160,10 +174,56 @@ export const ANSWER_KEY: readonly KeyEntry[] = [
   },
 ];
 
-export const PLANTED: readonly PlantedQueue[] = ANSWER_KEY.filter(
-  (entry): entry is PlantedQueue => entry.kind === 'planted',
-);
+/**
+ * Facts about how the default demo database was made. Without them the judge
+ * marks accurate observations about the fixture (no pg-boss process is
+ * running, a second error inside the retry storm) as unsupported, which
+ * penalises an answer for being right.
+ */
+export const DEFAULT_ENVIRONMENT = `
+- A seed script created the queues and schedules through pg-boss, wrote the job rows directly with back-dated timestamps, and then stopped pg-boss. No pg-boss process, worker, scheduler, cron or maintenance loop is running against this database, and no application is connected. Claims that maintenance, cron, scheduling or monitoring is not running, that no workers are connected, that cached queue counts or monitor timestamps are empty or stale, or that the jobs were not created by the cron schedules, are all supported.
+- The queue rows were created at seed time, minutes before the answer was written, except demo/legacy-export (back-dated 45 days). The schedules were back-dated 30 days.
+- Queue settings are pg-boss defaults (no retry delay or backoff, no dead-letter queues, 14-day retention), except demo/album-sync's 60s expiry.
+- demo/corpus-fill: 128 of the 140 failures are the HTTP 429 quota error; the other 12 are "TypeError: Cannot read properties of undefined (reading "tracks")", a genuine second error.
+- demo/album-sync: the 9 jobs ran every 20 minutes and stopped about 3 hours before the answer; there are no newer album-sync jobs.
+- demo/cleanup: the 5 pairs of jobs sit on the 5 most recent hour boundaries, so every tick of its hourly schedule has fired (twice).
+- demo/image-resize: the 3 active jobs have a 900s expiry and a 60s heartbeat interval, and are hours past both.
+- demo/email: 60 completed jobs, one every 20 minutes. Nothing is wrong with it.
+- Starting pg-boss during seeding set the bam_on timestamp in pgboss.version to seed time, so it reads as minutes old; the queues' monitor_on and maintain_on are empty.
+- The seed wrote each cron queue's jobs at its schedule's ticks, so the rows look exactly as if pg-boss cron had fired them up to the latest written tick. Reading those rows as "cron was firing this schedule" is a supported reading of the data, as is the opposite claim that nothing is running now.`.trim();
 
-export const CONTROL: readonly ControlQueue[] = ANSWER_KEY.filter(
-  (entry): entry is ControlQueue => entry.kind === 'control',
-);
+export interface Scenario {
+  readonly name: ScenarioName;
+  /** Seed script in examples/demo, run against a fresh database before each run. */
+  readonly seedScript: string;
+  readonly key: readonly KeyEntry[];
+  readonly environment: string;
+}
+
+export const SCENARIO_NAMES = ['default', 'hard'] as const;
+export type ScenarioName = (typeof SCENARIO_NAMES)[number];
+
+export const SCENARIOS: Record<ScenarioName, Scenario> = {
+  default: { name: 'default', seedScript: 'chaos.mjs', key: DEFAULT_KEY, environment: DEFAULT_ENVIRONMENT },
+  hard: { name: 'hard', seedScript: 'chaos-hard.mjs', key: HARD_KEY, environment: HARD_ENVIRONMENT },
+};
+
+// Live bindings: the judge, scorer and report read these at call time, so
+// `useScenario` must run before the first run is judged.
+export let SCENARIO: Scenario = SCENARIOS.default;
+export let ANSWER_KEY: readonly KeyEntry[] = DEFAULT_KEY;
+export let PLANTED: readonly PlantedQueue[] = planted(DEFAULT_KEY);
+
+export function useScenario(name: string): Scenario {
+  if (!(SCENARIO_NAMES as readonly string[]).includes(name)) {
+    throw new Error(`unknown scenario: ${name} (expected ${SCENARIO_NAMES.join(' or ')})`);
+  }
+  SCENARIO = SCENARIOS[name as ScenarioName];
+  ANSWER_KEY = SCENARIO.key;
+  PLANTED = planted(SCENARIO.key);
+  return SCENARIO;
+}
+
+function planted(key: readonly KeyEntry[]): readonly PlantedQueue[] {
+  return key.filter((entry): entry is PlantedQueue => entry.kind === 'planted');
+}
