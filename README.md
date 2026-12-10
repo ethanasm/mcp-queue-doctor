@@ -28,6 +28,11 @@ The second answer is the product. Every finding carries the evidence it was
 drawn from, so you — or an agent — can check the reasoning instead of trusting
 it.
 
+An agent with raw SQL access can work its way to the same diagnoses on a small
+database. On the demo it did, in every run; what the server added there was
+safer recovery advice and fewer round trips. See
+[Measured against raw SQL](#measured-against-raw-sql).
+
 ## Where the heuristics come from
 
 The rules are extracted from a morning health check that has run daily in
@@ -180,6 +185,38 @@ transport, all deprecated in 2026-07-28. Its own logs go to stderr.
 Failures are classified (`rate_limit`, `transient_transport`, `auth`,
 `not_found`) because the class changes the advice: the right response to a storm
 of 429s is close to the opposite of the right response to connection resets.
+
+## Measured against raw SQL
+
+[`eval/`](eval) runs the demo's seven planted problems past two agents with the
+same model (`claude-opus-5-5`), prompt and question ("What's wrong with my job
+queue?"). One gets this server's tools; the other gets a single read-only SQL
+query tool. A blind judge labels each answer against an answer key, and the
+scores are computed from those labels. Three trials each, 2026-12-09:
+
+| | queue-doctor | raw SQL |
+|:--|--:|--:|
+| Problems found with the right cause (of 7) | 100% | 100% |
+| False alarms on the healthy control queue | 0 | 0 |
+| Severity matches the key | 100% | 76% |
+| Safe recovery advice (of 7) | 95% | 67% |
+| Unsafe recommendations, 21 queue-answers each | 0 | 7 (2 clearly risky) |
+| Tool calls per run | 4–5 | 12–14 |
+| Model turns per run | 5–6 | 13–15 |
+| Input tokens per run | 25–30k | 26–109k |
+
+Detection was a tie. On a small, clean demo database, a strong model with SQL
+found all seven problems and named the right cause in every run, which is
+better than the opening example suggests. The differences were in the advice
+and the round trips: no unsafe recoveries against 7 (2 of them clearly risky:
+cancelling jobs still marked active without first confirming their worker was
+gone; the other 5 were hedged suggestions the rubric counts strictly),
+severities that matched the key, and about a third of the tool calls. Input
+tokens overlapped at the low end. The severity check is partly circular, since
+the key takes some severities from these rules, and three trials on demo data
+is a small sample. Method, caveats and the raw answers are in
+[`eval/README.md`](eval/README.md) and
+[`eval/results/2026-12-09/`](eval/results/2026-12-09).
 
 ## Backends
 
