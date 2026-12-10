@@ -12,8 +12,8 @@
 import path from 'node:path';
 
 import type Anthropic from '@anthropic-ai/sdk';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 export const CONDITION_NAMES = ['queue-doctor', 'raw-sql'] as const;
 export type ConditionName = (typeof CONDITION_NAMES)[number];

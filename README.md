@@ -151,6 +151,25 @@ each cron expression, so **the common case needs no configuration**. The health
 check this was extracted from carried a hand-maintained list of expected jobs
 that silently stopped covering whatever nobody remembered to add.
 
+## Protocol versions and Tasks
+
+The server speaks MCP **2026-07-28** and every 2025-era revision (2024-11-05
+through 2025-11-25) on the same stdio connection: the client's opening message
+picks the era, so clients that still send `initialize` work unchanged.
+
+`diagnose` runs as a **Task** under the `io.modelcontextprotocol/tasks`
+extension when a 2026-07-28 client declares that extension on the call: the
+`tools/call` answers at once with a task handle, and the client polls
+`tasks/get` until the diagnosis is ready. `tasks/cancel` marks the task
+cancelled; queries already in flight finish, and their result is discarded.
+Every other client, and every other tool, gets the ordinary synchronous result.
+The polled result is exactly what the synchronous call returns. Tasks live in
+memory for the life of the server process and expire ten minutes after
+creation.
+
+The server does not use Roots, Sampling, the Logging capability, or the HTTP+SSE
+transport, all deprecated in 2026-07-28. Its own logs go to stderr.
+
 ## The rule catalog
 
 | Rule | Fires when | Motivating incident |
@@ -463,6 +482,17 @@ QUEUE_DOCTOR_TEST_DATABASE_URL=postgres://qd:qd@127.0.0.1:55432/qd \
 
 It skips itself when that variable is unset, so a contributor without Postgres
 is never blocked. For a hands-on run, use [`examples/demo`](examples/demo).
+
+One more integration test drives the built server over real stdio, as a
+2025-era client, a 2026-07-28 client, and a 2026-07-28 client using Tasks, and
+checks that `diagnose` finds all seven planted incidents each way. It needs the
+demo database with the chaos script already run:
+
+```bash
+cd examples/demo && docker compose up -d && npm run chaos && cd ../..
+QUEUE_DOCTOR_DEMO_DATABASE_URL=postgres://demo:demo@127.0.0.1:55432/demo \
+  npm run test:integration
+```
 
 ## License
 

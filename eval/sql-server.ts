@@ -9,8 +9,8 @@
  * Run with EVAL_SQL_DATABASE_URL set. Nothing is written to stdout except
  * the MCP stream.
  */
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import pg from 'pg';
 import { z } from 'zod';
 
@@ -35,47 +35,57 @@ const pool = new pg.Pool({
 });
 const db = new ReadOnlyDb(pool, { statementTimeoutMs: SQL_TIMEOUT_MS, maxRows: SQL_MAX_ROWS });
 
-const server = new McpServer({ name: 'postgres', version: '0.0.0' });
+// A factory, because `serveStdio` decides per connection whether to speak the
+// 2026-07-28 revision or the 2025 family, the same way `src/index.ts` does.
+function buildServer(): McpServer {
+  const server = new McpServer({ name: 'postgres', version: '0.0.0' });
 
-server.registerTool(
-  'query',
-  {
-    description:
-      'Run one read-only SQL statement against the Postgres database that holds the job queue and ' +
-      `return the rows as JSON. The statement runs inside a READ ONLY transaction with a ` +
-      `${SQL_TIMEOUT_MS / 1000} second statement timeout; at most ${SQL_MAX_ROWS} rows are returned, ` +
-      'and `truncated` says whether there were more. Use information_schema or pg_catalog to explore ' +
-      'the schema.',
-    inputSchema: { sql: z.string().describe('A single SQL statement.') },
-    annotations: { readOnlyHint: true },
-  },
-  async ({ sql }) => {
-    try {
-      const result = await db.query<Record<string, unknown>>(sql);
-      let text = JSON.stringify({
-        rowCount: result.rowCount,
-        truncated: result.truncated,
-        rows: result.rows,
-      });
-      if (text.length > SQL_MAX_CHARS) {
-        text =
-          text.slice(0, SQL_MAX_CHARS) +
-          `\n…[truncated: ${text.length - SQL_MAX_CHARS} more characters]`;
+  server.registerTool(
+    'query',
+    {
+      description:
+        'Run one read-only SQL statement against the Postgres database that holds the job queue and ' +
+        `return the rows as JSON. The statement runs inside a READ ONLY transaction with a ` +
+        `${SQL_TIMEOUT_MS / 1000} second statement timeout; at most ${SQL_MAX_ROWS} rows are returned, ` +
+        'and `truncated` says whether there were more. Use information_schema or pg_catalog to explore ' +
+        'the schema.',
+      inputSchema: { sql: z.string().describe('A single SQL statement.') },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ sql }) => {
+      try {
+        const result = await db.query<Record<string, unknown>>(sql);
+        let text = JSON.stringify({
+          rowCount: result.rowCount,
+          truncated: result.truncated,
+          rows: result.rows,
+        });
+        if (text.length > SQL_MAX_CHARS) {
+          text =
+            text.slice(0, SQL_MAX_CHARS) +
+            `\n…[truncated: ${text.length - SQL_MAX_CHARS} more characters]`;
+        }
+        return { content: [{ type: 'text' as const, text }] };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [{ type: 'text' as const, text: `Query failed: ${(err as Error).message}` }],
+        };
       }
-      return { content: [{ type: 'text' as const, text }] };
-    } catch (err) {
-      return {
-        isError: true,
-        content: [{ type: 'text' as const, text: `Query failed: ${(err as Error).message}` }],
-      };
-    }
-  },
-);
+    },
+  );
+
+  return server;
+}
+
+const stdio = serveStdio(buildServer);
 
 const shutdown = (): void => {
-  void db.close().finally(() => process.exit(0));
+  void stdio
+    .close()
+    .catch(() => undefined)
+    .finally(() => void db.close().finally(() => process.exit(0)));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
 
-await server.connect(new StdioServerTransport());
