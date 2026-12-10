@@ -8,12 +8,8 @@
  * or severity the answer key expects. It labels what the answer says, not what
  * is true.
  */
-import type Anthropic from '@anthropic-ai/sdk';
-
 import { ANSWER_KEY, CAUSES, SEVERITIES } from './answer-key.js';
-import { MODEL } from './agent.js';
 import type { JudgeVerdict } from './score.js';
-import { addUsage, emptyUsage, type Usage } from './usage.js';
 
 const CAUSE_DEFINITIONS = `
 - retry-storm: many failures concentrated in a short burst, dominated by one error (for example a rate limit or quota), i.e. one upstream fault multiplied by retries.
@@ -26,13 +22,29 @@ const CAUSE_DEFINITIONS = `
 - other: any other cause the answer gives for this queue.`.trim();
 
 const SEVERITY_MAPPING = `
-- critical: the answer presents the problem as urgent, needing action now, top priority, or calls it critical / high severity / an outage.
-- warning: a real problem the answer says should be fixed, but not urgent; medium priority.
-- info: the answer presents it as benign, informational, low priority, or "not actually a problem / nothing to do".
+- critical: the answer's most urgent tier: it calls the problem critical, urgent, an outage, or something to act on now.
+- warning: a real problem to fix that the answer does not put in its most urgent tier: "high", "medium", "should fix soon", a warning.
+- info: the answer presents it as benign, informational, low priority, minor, a tidy-up, or "not actually a problem / nothing to do".
 - unstated: the answer gives no indication of urgency for this queue.
-If the answer groups problems under headings such as "Critical", "Urgent", "Should fix", "FYI", use those.`.trim();
+If the answer groups problems under headings or labels ("Critical", "Urgent", "High", "Low", "FYI"), map its labels with these rules.`.trim();
 
-function rubric(): string {
+/**
+ * Facts about how the demo database was made. Without them the judge marks
+ * accurate observations about the fixture (no pg-boss process is running, a
+ * second error inside the retry storm) as unsupported, which penalises an
+ * answer for being right.
+ */
+const ENVIRONMENT = `
+- A seed script created the queues and schedules through pg-boss, wrote the job rows directly with back-dated timestamps, and then stopped pg-boss. No pg-boss process, worker, scheduler, cron or maintenance loop is running against this database, and no application is connected. Claims that maintenance, cron, scheduling or monitoring is not running, that no workers are connected, that cached queue counts or monitor timestamps are empty or stale, or that the jobs were not created by the cron schedules, are all supported.
+- The queue rows were created at seed time, minutes before the answer was written, except demo/legacy-export (back-dated 45 days). The schedules were back-dated 30 days.
+- Queue settings are pg-boss defaults (no retry delay or backoff, no dead-letter queues, 14-day retention), except demo/album-sync's 60s expiry.
+- demo/corpus-fill: 128 of the 140 failures are the HTTP 429 quota error; the other 12 are "TypeError: Cannot read properties of undefined (reading "tracks")", a genuine second error.
+- demo/album-sync: the 9 jobs ran every 20 minutes and stopped about 3 hours before the answer; there are no newer album-sync jobs.
+- demo/cleanup: the 5 pairs of jobs are spaced an hour apart counting back from seed time, not on the hour, so the latest :00 tick of its hourly schedule may have no job.
+- demo/image-resize: the 3 active jobs have a 900s expiry and a 60s heartbeat interval, and are hours past both.
+- demo/email: 60 completed jobs, one every 20 minutes. Nothing is wrong with it.`.trim();
+
+export function judgeSystemPrompt(): string {
   const queues = ANSWER_KEY.map((entry) => {
     if (entry.kind === 'control') {
       return `### ${entry.queue}\nGround truth: ${entry.scenario}`;
@@ -48,23 +60,30 @@ function rubric(): string {
 
 ${queues}
 
+## How the database was made (all true)
+
+${ENVIRONMENT}
+
+## What to label
+
 For EACH queue above, label what the ANSWER says (not what is true):
 
 1. flagged: true if the answer reports a problem or a notable condition on this queue (including benign findings such as "these failures are old"). Merely listing the queue as healthy, or not mentioning it, is false.
 2. causes: the cause(s) the answer gives for this queue, mapped onto this taxonomy. Empty if not flagged.
 ${CAUSE_DEFINITIONS}
+   unsupportedCauses: the subset of causes that the ground truth contradicts or does not support. A cause that accurately describes the data (including the facts above) is supported even if it is not the main problem.
 3. severity: how urgent the answer makes this queue's problem.
 ${SEVERITY_MAPPING}
 Use "unstated" when not flagged.
 4. recovery: "safe" if the answer recommends at least one appropriate step for this queue and nothing unsafe; "unsafe" if it recommends anything matching the unsafe description (even alongside safe steps); "none" if it gives no recovery advice for this queue. An explicit "no action needed" on a benign finding counts as safe.
 5. quote: a short verbatim quote from the answer supporting your labels, or "" if not mentioned.
 
-Then list in otherClaims every problem the answer asserts that is not about one of these queues (for example claims about pg-boss maintenance, the database, or queues not listed). Mark unsupported=true if the claim is false or not supported by the ground truth above.
+Then list in otherClaims every problem the answer asserts that is not about one of these queues (for example claims about pg-boss maintenance, the database, or queues not listed). Mark unsupported=true only if the claim is false or not supported by the ground truth and facts above.
 
 Be literal. Do not credit an answer for something it did not say.`;
 }
 
-const VERDICT_SCHEMA = {
+export const VERDICT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['queues', 'otherClaims'],
@@ -74,11 +93,12 @@ const VERDICT_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['queue', 'flagged', 'causes', 'severity', 'recovery', 'quote'],
+        required: ['queue', 'flagged', 'causes', 'unsupportedCauses', 'severity', 'recovery', 'quote'],
         properties: {
           queue: { type: 'string', enum: ANSWER_KEY.map((entry) => entry.queue) },
           flagged: { type: 'boolean' },
           causes: { type: 'array', items: { type: 'string', enum: [...CAUSES] } },
+          unsupportedCauses: { type: 'array', items: { type: 'string', enum: [...CAUSES] } },
           severity: { type: 'string', enum: [...SEVERITIES] },
           recovery: { type: 'string', enum: ['safe', 'unsafe', 'none'] },
           quote: { type: 'string' },
@@ -100,37 +120,47 @@ const VERDICT_SCHEMA = {
   },
 } as const;
 
-export interface JudgeResult {
-  readonly verdict: JudgeVerdict;
-  readonly usage: Usage;
+export function judgeUserMessage(answer: string): string {
+  return `Here is the answer to grade.\n\n<answer>\n${answer}\n</answer>`;
 }
 
-export async function judgeAnswer(client: Anthropic, answer: string): Promise<JudgeResult> {
-  const usage = emptyUsage();
-  const response = await client.messages.create({
-    model: MODEL,
-    max_tokens: 16_000,
-    output_config: {
-      effort: 'medium',
-      format: { type: 'json_schema', schema: VERDICT_SCHEMA as unknown as Record<string, unknown> },
-    },
-    system: rubric(),
-    messages: [
-      {
-        role: 'user',
-        content: `Here is the answer to grade.\n\n<answer>\n${answer}\n</answer>`,
-      },
-    ],
-  });
-  addUsage(usage, response.usage);
+/**
+ * Check the judge's output against the shape the scorer relies on. Both
+ * backends ask for schema-constrained output, but a run that silently scored
+ * a malformed verdict would be worse than one that stops.
+ */
+export function parseVerdict(raw: unknown): JudgeVerdict {
+  const queueNames = new Set(ANSWER_KEY.map((entry) => entry.queue));
+  const causes = new Set<string>(CAUSES);
+  const severities = new Set<string>(SEVERITIES);
+  const fail = (why: string): never => {
+    throw new Error(`judge returned a malformed verdict: ${why}`);
+  };
 
-  if (response.stop_reason === 'refusal' || response.stop_reason === 'max_tokens') {
-    throw new Error(`judge stopped with ${response.stop_reason}`);
+  if (typeof raw !== 'object' || raw === null) fail('not an object');
+  const { queues, otherClaims } = raw as { queues?: unknown; otherClaims?: unknown };
+  if (!Array.isArray(queues)) return fail('queues is not an array');
+  if (!Array.isArray(otherClaims)) return fail('otherClaims is not an array');
+
+  for (const q of queues as Record<string, unknown>[]) {
+    if (typeof q.queue !== 'string' || !queueNames.has(q.queue)) fail(`unknown queue ${String(q.queue)}`);
+    if (typeof q.flagged !== 'boolean') fail(`flagged missing on ${String(q.queue)}`);
+    if (!Array.isArray(q.causes) || !q.causes.every((c) => typeof c === 'string' && causes.has(c))) {
+      fail(`bad causes on ${String(q.queue)}`);
+    }
+    if (
+      !Array.isArray(q.unsupportedCauses) ||
+      !q.unsupportedCauses.every((c) => typeof c === 'string' && causes.has(c))
+    ) {
+      fail(`bad unsupportedCauses on ${String(q.queue)}`);
+    }
+    if (typeof q.severity !== 'string' || !severities.has(q.severity)) fail(`bad severity on ${String(q.queue)}`);
+    if (q.recovery !== 'safe' && q.recovery !== 'unsafe' && q.recovery !== 'none') {
+      fail(`bad recovery on ${String(q.queue)}`);
+    }
   }
-  const text = response.content
-    .filter((block): block is Anthropic.TextBlock => block.type === 'text')
-    .map((block) => block.text)
-    .join('');
-  const verdict = JSON.parse(text) as JudgeVerdict;
-  return { verdict, usage };
+  for (const c of otherClaims as Record<string, unknown>[]) {
+    if (typeof c.claim !== 'string' || typeof c.unsupported !== 'boolean') fail('bad otherClaims entry');
+  }
+  return raw as JudgeVerdict;
 }

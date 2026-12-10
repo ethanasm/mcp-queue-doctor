@@ -1,19 +1,22 @@
-import type Anthropic from '@anthropic-ai/sdk';
-
 /**
- * Claude Opus 5.5 list prices, USD per million tokens (first-party API).
- * Cache writes use the 5-minute TTL rate, 1.25x input.
+ * Token accounting. Both backends report the same fields; only the API
+ * backend reports dollars, because runs through Claude Code on a subscription
+ * are not billed per token.
  */
+
+/** Claude Opus 5.5 list prices, USD per million tokens (first-party API). */
 export const PRICES = {
   model: 'claude-opus-5-5',
   inputPerMTok: 4,
   outputPerMTok: 20,
   cacheReadPerMTok: 0.2,
+  /** 5-minute cache writes, 1.25x input. */
   cacheWritePerMTok: 5,
 } as const;
 
 export interface Usage {
-  requests: number;
+  /** Model turns: API requests on the API backend, `num_turns` under Claude Code. */
+  turns: number;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -21,27 +24,24 @@ export interface Usage {
 }
 
 export function emptyUsage(): Usage {
-  return { requests: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
-}
-
-export function addUsage(total: Usage, usage: Anthropic.Usage): void {
-  total.requests += 1;
-  total.inputTokens += usage.input_tokens;
-  total.outputTokens += usage.output_tokens;
-  total.cacheReadTokens += usage.cache_read_input_tokens ?? 0;
-  total.cacheWriteTokens += usage.cache_creation_input_tokens ?? 0;
+  return { turns: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 }
 
 export function mergeUsage(...parts: readonly Usage[]): Usage {
   const total = emptyUsage();
   for (const part of parts) {
-    total.requests += part.requests;
+    total.turns += part.turns;
     total.inputTokens += part.inputTokens;
     total.outputTokens += part.outputTokens;
     total.cacheReadTokens += part.cacheReadTokens;
     total.cacheWriteTokens += part.cacheWriteTokens;
   }
   return total;
+}
+
+/** Every input token the model read, cached or not. */
+export function totalInput(usage: Usage): number {
+  return usage.inputTokens + usage.cacheReadTokens + usage.cacheWriteTokens;
 }
 
 export function costUsd(usage: Usage): number {
@@ -54,10 +54,10 @@ export function costUsd(usage: Usage): number {
   );
 }
 
-export function formatUsage(usage: Usage): string {
+export function formatUsage(usage: Usage, withCost: boolean): string {
   const k = (n: number): string => `${(n / 1000).toFixed(1)}k`;
-  return (
-    `${usage.requests} req, in ${k(usage.inputTokens)} + cache-read ${k(usage.cacheReadTokens)} + ` +
-    `cache-write ${k(usage.cacheWriteTokens)}, out ${k(usage.outputTokens)}, $${costUsd(usage).toFixed(3)}`
-  );
+  const base =
+    `${usage.turns} turns, input ${k(totalInput(usage))} (cache-read ${k(usage.cacheReadTokens)}, ` +
+    `cache-write ${k(usage.cacheWriteTokens)}), output ${k(usage.outputTokens)}`;
+  return withCost ? `${base}, $${costUsd(usage).toFixed(3)}` : base;
 }

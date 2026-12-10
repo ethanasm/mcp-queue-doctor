@@ -45,6 +45,7 @@
     "verify": "npm run lint && npm run typecheck && npm run test && npm run build",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "eval": "tsx eval/run.ts",
+    "eval:rejudge": "tsx eval/rejudge.ts",
     "version": "node scripts/sync-version.mjs && git add src/version.ts",
     "prepublishOnly": "npm run verify",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""

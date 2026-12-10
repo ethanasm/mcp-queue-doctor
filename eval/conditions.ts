@@ -1,41 +1,53 @@
 /**
- * The two things an agent can be handed.
+ * The two things an agent can be handed, each as a stdio MCP server:
  *
- * - queue-doctor: the real server, spawned from `dist/` and spoken to over
- *   stdio MCP, exactly as a client would. The eval never imports its tools;
- *   it only sees what `tools/list` and `tools/call` return.
- * - raw-sql: one read-only SQL tool defined here, guarded by the same
- *   `ReadOnlyDb` wrapper the server uses, so the baseline has the same access
- *   and the same safety, and nothing else.
+ * - queue-doctor: the real server, spawned from `dist/`. The eval never
+ *   imports its tools; it only sees what `tools/list` and `tools/call` return.
+ * - raw-sql: `eval/sql-server.ts`, one read-only `query` tool.
+ *
+ * Both backends start the same server specs, so the conditions are defined
+ * once: the API backend connects to them with an MCP client of its own, and
+ * the Claude Code backend hands them to `claude -p --mcp-config`.
  */
 import path from 'node:path';
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import pg from 'pg';
 
-import { ReadOnlyDb } from '../src/db/readonly.js';
+export const CONDITION_NAMES = ['queue-doctor', 'raw-sql'] as const;
+export type ConditionName = (typeof CONDITION_NAMES)[number];
 
-export type ConditionName = 'queue-doctor' | 'raw-sql';
-
-export interface ToolCallResult {
-  readonly text: string;
-  readonly isError: boolean;
+export interface ServerSpec {
+  /** MCP server name; Claude Code prefixes tools with `mcp__<name>__`. */
+  readonly name: string;
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
 }
 
-export interface Condition {
-  readonly name: ConditionName;
-  readonly tools: Anthropic.Tool[];
-  /** Appended to the shared system prompt, the way an MCP client would. */
-  readonly systemAddendum: string;
-  call(name: string, input: unknown): Promise<ToolCallResult>;
-  close(): Promise<void>;
+export function serverSpec(condition: ConditionName, repoRoot: string, databaseUrl: string): ServerSpec {
+  if (condition === 'queue-doctor') {
+    return {
+      name: 'queue-doctor',
+      command: process.execPath,
+      args: [path.join(repoRoot, 'dist', 'index.js')],
+      env: { QUEUE_DOCTOR_DATABASE_URL: databaseUrl, QUEUE_DOCTOR_LOG_LEVEL: 'error' },
+    };
+  }
+  return {
+    // A neutral name: the baseline should not be told what it is the baseline for.
+    name: 'postgres',
+    command: path.join(repoRoot, 'node_modules', '.bin', 'tsx'),
+    args: [path.join(repoRoot, 'eval', 'sql-server.ts')],
+    env: { EVAL_SQL_DATABASE_URL: databaseUrl },
+  };
 }
 
 /**
- * Both conditions get the same ceiling on how much one tool result can put in
- * context, so neither wins by being allowed a bigger read.
+ * The API backend's ceiling on how much one tool result can put in context,
+ * applied to both conditions so neither wins by being allowed a bigger read.
+ * Under Claude Code, its own MCP output limit applies instead.
  */
 export const MAX_TOOL_RESULT_CHARS = 40_000;
 
@@ -47,18 +59,32 @@ export function capResult(text: string): string {
   );
 }
 
-export async function queueDoctorCondition(
-  repoRoot: string,
-  databaseUrl: string,
-): Promise<Condition> {
+export interface ToolCallResult {
+  readonly text: string;
+  readonly isError: boolean;
+}
+
+/** A condition connected over MCP, for the API backend. */
+export interface ConnectedCondition {
+  readonly name: ConditionName;
+  readonly tools: Anthropic.Tool[];
+  /** Appended to the system prompt, the way an MCP client such as Claude Code does. */
+  readonly systemAddendum: string;
+  call(name: string, input: unknown): Promise<ToolCallResult>;
+  close(): Promise<void>;
+}
+
+export async function connectCondition(
+  name: ConditionName,
+  spec: ServerSpec,
+): Promise<ConnectedCondition> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) if (v !== undefined) env[k] = v;
-  env.QUEUE_DOCTOR_DATABASE_URL = databaseUrl;
-  env.QUEUE_DOCTOR_LOG_LEVEL = 'error';
+  Object.assign(env, spec.env);
 
   const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [path.join(repoRoot, 'dist', 'index.js')],
+    command: spec.command,
+    args: [...spec.args],
     env,
     stderr: 'ignore',
   });
@@ -74,18 +100,18 @@ export async function queueDoctorCondition(
 
   const instructions = client.getInstructions();
   const systemAddendum =
-    instructions === undefined
+    instructions === undefined || instructions === ''
       ? ''
-      : `\n\n# MCP server instructions\n\n## queue-doctor\n${instructions}`;
+      : `\n\n# MCP server instructions\n\n## ${spec.name}\n${instructions}`;
 
   return {
-    name: 'queue-doctor',
+    name,
     tools,
     systemAddendum,
-    async call(name, input) {
+    async call(tool, input) {
       try {
         const result = await client.callTool({
-          name,
+          name: tool,
           arguments: (input ?? {}) as Record<string, unknown>,
         });
         const content = Array.isArray(result.content) ? result.content : [];
@@ -101,61 +127,6 @@ export async function queueDoctorCondition(
     },
     async close() {
       await client.close();
-    },
-  };
-}
-
-const SQL_TOOL: Anthropic.Tool = {
-  name: 'query',
-  description:
-    'Run one read-only SQL statement against the Postgres database that holds the job queue and ' +
-    'return the rows as JSON. The statement runs inside a READ ONLY transaction with a 5 second ' +
-    'statement timeout; at most 200 rows are returned, and `truncated` says whether there were more. ' +
-    'Use information_schema or pg_catalog to explore the schema.',
-  input_schema: {
-    type: 'object',
-    properties: {
-      sql: { type: 'string', description: 'A single SQL statement.' },
-    },
-    required: ['sql'],
-  },
-};
-
-export function rawSqlCondition(databaseUrl: string): Condition {
-  // Same connection options the server uses: read-only at the session level
-  // as well as per transaction.
-  const pool = new pg.Pool({
-    connectionString: databaseUrl,
-    application_name: 'queue-doctor-eval-baseline',
-    options: '-c default_transaction_read_only=on',
-    max: 2,
-  });
-  const db = new ReadOnlyDb(pool, { statementTimeoutMs: 5_000, maxRows: 200 });
-
-  return {
-    name: 'raw-sql',
-    tools: [SQL_TOOL],
-    systemAddendum: '',
-    async call(name, input) {
-      if (name !== 'query') return { text: `Unknown tool: ${name}`, isError: true };
-      const sql = (input as { sql?: unknown } | null)?.sql;
-      if (typeof sql !== 'string' || sql.trim() === '') {
-        return { text: 'Expected {"sql": "<statement>"}', isError: true };
-      }
-      try {
-        const result = await db.query<Record<string, unknown>>(sql);
-        const text = JSON.stringify({
-          rowCount: result.rowCount,
-          truncated: result.truncated,
-          rows: result.rows,
-        });
-        return { text: capResult(text), isError: false };
-      } catch (err) {
-        return { text: `Query failed: ${(err as Error).message}`, isError: true };
-      }
-    },
-    async close() {
-      await db.close();
     },
   };
 }

@@ -9,11 +9,20 @@ const ALL_NAMED = ANSWER_KEY.map((entry) => entry.queue).join(' ');
 function perfectVerdicts(): QueueVerdict[] {
   return ANSWER_KEY.map((entry) =>
     entry.kind === 'control'
-      ? { queue: entry.queue, flagged: false, causes: [], severity: 'unstated', recovery: 'none', quote: '' }
+      ? {
+          queue: entry.queue,
+          flagged: false,
+          causes: [],
+          unsupportedCauses: [],
+          severity: 'unstated',
+          recovery: 'none',
+          quote: '',
+        }
       : {
           queue: entry.queue,
           flagged: true,
           causes: [entry.cause],
+          unsupportedCauses: [],
           severity: entry.severities[0]!,
           recovery: 'safe',
           quote: '',
@@ -59,12 +68,24 @@ describe('scoreRun', () => {
     expect(score.detection.precision).toBeCloseTo(7 / 8);
   });
 
-  it('treats a detected queue with the wrong cause as a miss and a false positive', () => {
-    const queues = withQueue(perfectVerdicts(), 'demo/album-sync', { causes: ['other'] });
+  it('treats a detected queue with a false cause as a miss and a false positive', () => {
+    const queues = withQueue(perfectVerdicts(), 'demo/album-sync', {
+      causes: ['other'],
+      unsupportedCauses: ['other'],
+    });
     const score = scoreRun(ALL_NAMED, { queues, otherClaims: [] });
     expect(score.detected).toBe(7);
     expect(score.correctCause).toBe(6);
     expect(score.diagnosis).toMatchObject({ truePositives: 6, falsePositives: 1, falseNegatives: 1 });
+  });
+
+  it('neither rewards nor penalises a true cause the key did not plant', () => {
+    const queues = withQueue(perfectVerdicts(), 'demo/corpus-fill', {
+      causes: ['retry-storm', 'other'],
+      unsupportedCauses: [],
+    });
+    const score = scoreRun(ALL_NAMED, { queues, otherClaims: [] });
+    expect(score.diagnosis).toMatchObject({ truePositives: 7, falsePositives: 0 });
   });
 
   it('does not penalise an accepted secondary cause', () => {

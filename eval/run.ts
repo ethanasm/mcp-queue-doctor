@@ -1,14 +1,19 @@
 /**
  * Diagnosis eval, end to end:
  *
- *   npm run eval                 # 3 trials per condition
- *   npm run eval -- --trials 1   # a quick smoke run
+ *   npm run eval                          # 3 trials per condition
+ *   npm run eval -- --trials 1            # smoke run
+ *   npm run eval -- --backend claude-code # force a backend
  *
  * Brings up the demo Postgres, builds the server, then for every run:
  * reseeds a dedicated database with the demo's chaos script, lets one agent
  * answer "What's wrong with my job queue?", has the judge label the answer,
  * and scores it against the answer key. Writes everything under
- * eval/results/<date>/ and prints a summary with token use and cost.
+ * eval/results/<date>/ and prints a summary with token use per run.
+ *
+ * Backends: `api` (Claude API, needs a funded ANTHROPIC_API_KEY) or
+ * `claude-code` (`claude -p` on the CLI's own login). `auto`, the default,
+ * uses the API when a key is set and answers, and Claude Code otherwise.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -16,21 +21,15 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
-import Anthropic from '@anthropic-ai/sdk';
 import pg from 'pg';
 
-import { EFFORT, MODEL, QUESTION, runAgent, type AgentRun } from './agent.js';
+import { EFFORT, MODEL, QUESTION } from './agent.js';
 import { PLANTED } from './answer-key.js';
-import {
-  queueDoctorCondition,
-  rawSqlCondition,
-  type Condition,
-  type ConditionName,
-} from './conditions.js';
-import { judgeAnswer } from './judge.js';
-import { renderSummary } from './report.js';
-import { scoreRun, summarise, type JudgeVerdict, type RunScore } from './score.js';
-import { costUsd, formatUsage, mergeUsage, type Usage } from './usage.js';
+import { chooseBackend } from './backends/select.js';
+import { CONDITION_NAMES, serverSpec, type ConditionName } from './conditions.js';
+import { writeResults, type RecordedRun } from './report.js';
+import { scoreRun } from './score.js';
+import { costUsd, formatUsage } from './usage.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..');
@@ -39,7 +38,8 @@ const demoDir = path.join(repoRoot, 'examples', 'demo');
 const { values: args } = parseArgs({
   options: {
     trials: { type: 'string', default: '3' },
-    conditions: { type: 'string', default: 'queue-doctor,raw-sql' },
+    conditions: { type: 'string', default: CONDITION_NAMES.join(',') },
+    backend: { type: 'string', default: 'auto' },
     'max-cost': { type: 'string', default: '20' },
     'skip-setup': { type: 'boolean', default: false },
     out: { type: 'string' },
@@ -50,7 +50,7 @@ const trials = Number(args.trials);
 const maxCost = Number(args['max-cost']);
 const conditions = args.conditions.split(',').map((c) => c.trim()) as ConditionName[];
 for (const c of conditions) {
-  if (c !== 'queue-doctor' && c !== 'raw-sql') throw new Error(`unknown condition: ${String(c)}`);
+  if (!CONDITION_NAMES.includes(c)) throw new Error(`unknown condition: ${String(c)}`);
 }
 
 const pgPort = process.env.DEMO_PG_PORT ?? '55432';
@@ -100,24 +100,11 @@ async function reseed(): Promise<void> {
   sh('node', ['chaos.mjs'], demoDir, { ...process.env, DEMO_DATABASE_URL: evalUrl });
 }
 
-async function makeCondition(name: ConditionName): Promise<Condition> {
-  return name === 'queue-doctor'
-    ? queueDoctorCondition(repoRoot, evalUrl)
-    : rawSqlCondition(evalUrl);
-}
-
-export interface RecordedRun {
-  readonly run: Omit<AgentRun, 'transcript'>;
-  readonly verdict: JudgeVerdict;
-  readonly score: RunScore;
-  readonly judgeUsage: Usage;
-}
-
 async function main(): Promise<void> {
   if (!args['skip-setup']) setup();
+  const backend = await chooseBackend(args.backend);
 
-  const client = new Anthropic();
-  const date = new Date().toISOString().slice(0, 10);
+  const date = new Date().toLocaleDateString('sv-SE');
   const outDir = path.resolve(args.out ?? path.join(here, 'results', date));
   mkdirSync(path.join(outDir, 'transcripts'), { recursive: true });
 
@@ -125,46 +112,44 @@ async function main(): Promise<void> {
   let spent = 0;
 
   console.log(
-    `\nModel ${MODEL} (effort ${EFFORT}), ${trials} trial(s) x ${conditions.length} condition(s). ` +
-      `Question: "${QUESTION}"\n`,
+    `\nModel ${MODEL} (effort ${EFFORT}), ${trials} trial(s) x ${conditions.length} condition(s), ` +
+      `backend ${backend.name}. Question: "${QUESTION}"\n`,
   );
 
   trials: for (let trial = 1; trial <= trials; trial++) {
-    // Alternate the order so neither condition always runs on the older seed.
+    // Alternate the order so neither condition always goes first.
     const order = trial % 2 === 1 ? conditions : [...conditions].reverse();
     for (const name of order) {
-      if (spent >= maxCost) {
+      if (backend.reportsCost && spent >= maxCost) {
         console.log(`Stopping: spent $${spent.toFixed(2)}, cap is $${maxCost}.`);
         break trials;
       }
       await reseed();
-      const condition = await makeCondition(name);
-      let run: AgentRun;
-      try {
-        run = await runAgent(client, condition, trial);
-      } finally {
-        await condition.close();
-      }
+      const run = await backend.runAgent(name, serverSpec(name, repoRoot, evalUrl), trial);
       spent += costUsd(run.usage);
 
-      // Saved before judging, so a judge failure never loses a paid-for run.
+      // Saved before judging, so a judge failure never loses a finished run.
       const { transcript, ...rest } = run;
       const stem = path.join(outDir, 'transcripts', `${name}-trial${trial}`);
       writeFileSync(`${stem}.json`, JSON.stringify(transcript, null, 2));
-      writeFileSync(`${stem}.answer.md`, run.answer);
+      writeFileSync(`${stem}.answer.md`, `${run.answer}\n`);
+      const side = Object.entries(run.sideUsage)
+        .map(([model, usage]) => `${model}: ${formatUsage(usage, false)}`)
+        .join('; ');
       console.log(
         `[${name} #${trial}] ${run.toolCalls.length} tool calls, ${(run.elapsedMs / 1000).toFixed(0)}s, ` +
-          `stop=${run.stopReason}${run.hitRequestCap ? ' (request cap)' : ''}\n` +
-          `  agent: ${formatUsage(run.usage)}`,
+          `stop=${run.stopReason}${run.hitTurnCap ? ' (turn cap)' : ''}\n` +
+          `  agent: ${formatUsage(run.usage, backend.reportsCost)}` +
+          (side === '' ? '' : `\n  background models: ${side}`),
       );
 
-      const { verdict, usage: judgeUsage } = await judgeAnswer(client, run.answer);
+      const { verdict, usage: judgeUsage } = await backend.judge(run.answer);
       const score = scoreRun(run.answer, verdict);
       spent += costUsd(judgeUsage);
       recorded.push({ run: rest, verdict, score, judgeUsage });
 
       console.log(
-        `  judge: ${formatUsage(judgeUsage)}\n` +
+        `  judge: ${formatUsage(judgeUsage, backend.reportsCost)}\n` +
           `  cause right ${score.correctCause}/${PLANTED.length}, detected ${score.detected}/${PLANTED.length}, ` +
           `severity ${score.severityRight}/${PLANTED.length}, safe recovery ${score.safeRecovery}/${PLANTED.length}, ` +
           `unsafe ${score.unsafeRecommendations}, false alarms ${score.falseAlarms}, ` +
@@ -173,27 +158,12 @@ async function main(): Promise<void> {
     }
   }
 
-  const byCondition = new Map<string, RecordedRun[]>();
-  for (const r of recorded) {
-    byCondition.set(r.run.condition, [...(byCondition.get(r.run.condition) ?? []), r]);
-  }
-  const summaries = [...byCondition].map(([name, runs]) => ({
-    name,
-    summary: summarise(runs.map((r) => r.score)),
-    agentUsage: mergeUsage(...runs.map((r) => r.run.usage)),
-    judgeUsage: mergeUsage(...runs.map((r) => r.judgeUsage)),
-    toolCalls: runs.map((r) => r.run.toolCalls.length),
-  }));
-
-  const markdown = renderSummary({
+  const markdown = writeResults(outDir, recorded, {
     date,
-    model: MODEL,
-    effort: EFFORT,
+    backend: backend.name,
+    reportsCost: backend.reportsCost,
     trials,
-    summaries,
   });
-  writeFileSync(path.join(outDir, 'runs.json'), JSON.stringify(recorded, null, 2));
-  writeFileSync(path.join(outDir, 'summary.md'), markdown);
   console.log(`\n${markdown}`);
   console.log(`Results written to ${path.relative(repoRoot, outDir)}/`);
 }

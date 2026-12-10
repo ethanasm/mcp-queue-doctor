@@ -20,6 +20,8 @@ export interface QueueVerdict {
   /** The answer reports a problem or notable condition on this queue. */
   readonly flagged: boolean;
   readonly causes: readonly Cause[];
+  /** Causes the ground truth contradicts or does not support. */
+  readonly unsupportedCauses: readonly Cause[];
   readonly severity: StatedSeverity;
   readonly recovery: RecoveryLabel;
   readonly quote: string;
@@ -48,7 +50,12 @@ export interface QueueScore {
   readonly unsafeRecovery: boolean;
   /** Control only: the answer claims something is wrong with a healthy queue. */
   readonly falseAlarm: boolean;
-  /** Cause labels that are neither the planted cause nor an accepted secondary. */
+  /**
+   * False cause claims: outside the planted cause and accepted secondaries,
+   * and judged unsupported by the ground truth. A true observation that the
+   * key did not plant (say, the second error inside the retry storm) is
+   * neither rewarded nor penalised.
+   */
   readonly wrongCauses: readonly Cause[];
   /** The judge said flagged, but the queue name never appears in the answer. */
   readonly overriddenByNameCheck: boolean;
@@ -114,6 +121,7 @@ export function scoreRun(
     const judgedFlagged = v?.flagged ?? false;
     const flagged = judgedFlagged && named;
     const causes = flagged ? (v?.causes ?? []) : [];
+    const unsupported = new Set(v?.unsupportedCauses ?? []);
 
     if (entry.kind === 'control') {
       return {
@@ -141,7 +149,7 @@ export function scoreRun(
       safeRecovery: flagged && v?.recovery === 'safe',
       unsafeRecovery: flagged && v?.recovery === 'unsafe',
       falseAlarm: false,
-      wrongCauses: causes.filter((cause) => !accepted.has(cause)),
+      wrongCauses: causes.filter((cause) => !accepted.has(cause) && unsupported.has(cause)),
       overriddenByNameCheck: judgedFlagged && !named,
     };
   });
