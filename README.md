@@ -587,3 +587,5 @@ QUEUE_DOCTOR_DEMO_DATABASE_URL=postgres://demo:demo@127.0.0.1:55432/demo \
 ## License
 
 MIT
+
+[![M8ven Verified](https://m8ven.ai/badge/mcp/ethanasm-mcp-queue-doctor-wyslnu?variant=verified&v=4ead12db40ffb473ee833bcfca5179fb)](https://m8ven.ai/mcp/ethanasm-mcp-queue-doctor-wyslnu?s=readme)
